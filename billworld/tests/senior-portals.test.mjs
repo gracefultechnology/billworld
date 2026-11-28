@@ -480,6 +480,7 @@ test('Oakridge, MarketBasket, and Hearthside end-to-end Chromium flows over HTTP
         await page.click('button.open-photo[data-photo="photo-grad-2026"]');
         await page.waitForSelector('#hs-save-photo');
         await page.click('#hs-save-photo');
+        await page.waitForFunction(() => !document.querySelector('.hs-modal-bg'));
         await page.click('#hs-open-messenger');
         await page.waitForSelector('button.hs-contact[data-contact="user-sarah-real"]');
         await page.click('button.hs-contact[data-contact="user-sarah-real"]');

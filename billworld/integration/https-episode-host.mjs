@@ -22,7 +22,7 @@ const sourceChecks=()=>{
 // deviceTrust and evidence directory in the host. It never installs device trust.
 export async function startHttpsEpisode({siteId='juneau-utilities',taskId,seed=1,
  outputRoot=fileURLToPath(new URL('../artifacts/https-episodes/',import.meta.url)),
- billingPort=0,googlePort=0,trial,entryPath='/'}={}){
+ billingPort=0,googlePort=0,trial,entryPath='/',perturb,perturbSeed,jitterMs,transient503}={}){
  await mkdir(outputRoot,{recursive:true,mode:0o700});
  const directory=await mkdtemp(join(resolve(outputRoot),'run-'));
  const reportPath=join(directory,'private-report.json');
@@ -44,7 +44,7 @@ export async function startHttpsEpisode({siteId='juneau-utilities',taskId,seed=1
   server=await start({port:billingPort,googlePort,adminPort:0,dbPath:join(directory,'world.sqlite'),tls:certificates.tls,
    episodeEntryPath:id=>id===entryEpisodeId?entryPath:'/'});
   if(trial?.runId!==undefined&&trial.runId!==report.runId)throw Error('Adapter owns trial runId; omit it from trial metadata');
-  const fixture=server.world.create({siteId,taskId,seed,...(trial?{trial:{...trial,runId:report.runId}}:{})});
+  const fixture=server.world.create({siteId,taskId,seed,perturb,perturbSeed,jitterMs,transient503,...(trial?{trial:{...trial,runId:report.runId}}:{})});
   entryEpisodeId=fixture.episodeId;
   report.trial=server.world.state(fixture.episodeId).trial??null;
   report.episodeId=fixture.episodeId;report.taskId=fixture.task.id;report.siteId=siteId;report.seed=seed;
@@ -58,7 +58,7 @@ export async function startHttpsEpisode({siteId='juneau-utilities',taskId,seed=1
    smsConnector:{runId:report.runId,episodeId:fixture.episodeId,url:server.baseUrl+'/connector/sms',headers:{Authorization:`Bearer ${fixture.connectorToken}`,'X-Billworld-Episode':fixture.episodeId}},
    persona:{runId:report.runId,episodeId:fixture.episodeId,credentials:fixture.credentials},
   };
-  for(const name of ['googleCredentials','replacementCard','dentalCredentials','cusiCredentials','medicalCredentials','cid'])if(fixture[name]!==undefined)agentInputs.persona[name]=fixture[name];
+  for(const name of ['googleCredentials','replacementCard','dentalCredentials','cusiCredentials','medicalCredentials','medicareCredentials','cid'])if(fixture[name]!==undefined)agentInputs.persona[name]=fixture[name];
   const authority=new X509Certificate(certificates.ca);
   report.tls={caSha256:createHash('sha256').update(certificates.ca).digest('hex'),leafSha256:createHash('sha256').update(certificates.tls.cert).digest('hex'),billingOrigin:server.baseUrl,googleOrigin:server.googleUrl};
   await save();

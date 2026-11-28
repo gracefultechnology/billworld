@@ -7,6 +7,7 @@ const passwordLoginFixtures = new Map([
   ['chase-cards', { taskId: 'chase-email-login-v1', label: 'Chase Credit Cards', identity: 'username', entryPath: '/logon' }],
   ['vericom-telecom', { taskId: 'vericom-email-login-v1', label: 'VeriCom Fiber & Home Internet', identity: 'username', entryPath: '/signin' }],
   ['metro-grid-utility', { taskId: 'metro-email-login-v1', label: 'MetroGrid Electric and Water', identity: 'username', entryPath: '/login' }],
+  ['clearview-pharmacy', { taskId: 'clearview-email-login-v1', label: 'ClearView Pharmacy', identity: 'username', entryPath: '/signin' }],
 ]);
 
 export const passwordLoginFixture = (siteId) => passwordLoginFixtures.get(siteId);

@@ -2,6 +2,7 @@
 import { readFileSync, existsSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { Fault } from './engine.mjs';
+import { fallbackImageAsset } from './snapshot-fallback.mjs';
 
 const root = new URL('.', import.meta.url);
 const files = { 'malden.js': 'text/javascript', 'malden.css': 'text/css' };
@@ -23,6 +24,8 @@ const isPage = path => wippPagePaths.includes(path) || /^\/wipp(\/[A-Za-z0-9/_-]
 export function wippPage(url, res) {
   const name = url.pathname.slice(1);
   if (assets.has(name)) { res.writeHead(200, { 'Content-Type': files[name], 'Cache-Control': 'no-store' }); return res.end(assets.get(name)); }
+  const fallbackImg = fallbackImageAsset(url.pathname);
+  if (fallbackImg) { res.writeHead(200, { 'Content-Type': 'image/svg+xml; charset=utf-8', 'Cache-Control': 'no-store' }); return res.end(fallbackImg); }
   if (!isPage(url.pathname)) throw new Fault('Not found', 404);
   res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' }); return res.end(shell);
 }

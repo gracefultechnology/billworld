@@ -6,7 +6,9 @@ import {join} from 'node:path';
 import {run,parseOutcome} from '../benchmark/run.mjs';
 import {score,validate,wilson,schema} from '../benchmark/score.mjs';
 
-const released=JSON.parse(readFileSync(new URL('../benchmark/data/splits.json',import.meta.url),'utf8')).released;
+const splitsData=JSON.parse(readFileSync(new URL('../benchmark/data/splits.json',import.meta.url),'utf8'));
+const released=splitsData.released;
+const heldOut=splitsData.held_out;
 const manifest=JSON.parse(readFileSync(new URL('../tasks/juneau-pay.json',import.meta.url),'utf8'));
 
 test('the runner gives a scripted agent only public inputs and records a schema-valid trial',async()=>{
@@ -109,7 +111,7 @@ test('the runner and scorer take the held-out split',async()=>{
     const report=score(results,undefined,{commitTasks:()=>null});
     assert.deepEqual(report.errors,[]);
     assert.deepEqual(Object.keys(report.splits),['held_out']);
-    assert.deepEqual([report.splits.held_out.passed,report.splits.held_out.total,report.splits.held_out.missing],[0,42,41]);
+    assert.deepEqual([report.splits.held_out.passed,report.splits.held_out.total,report.splits.held_out.missing],[0,heldOut.length,heldOut.length-1]);
   }finally{rmSync(dir,{recursive:true,force:true});}
   // A core task is not in the held-out split, and a released run is scored on both.
   assert.match(score({...results([trial('task_m1','juneau-pay-current-no-fee-v1',1,true)]),split:'held_out'},undefined,{commitTasks:()=>null}).errors[0],/not in split held_out/);

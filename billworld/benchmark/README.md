@@ -40,10 +40,10 @@ the simulator's own billing state and event history, and compares any value the 
 
 | | |
 |---|---|
-| Released tasks | 168 on 24 hand-built sites (`data/tasks.jsonl`, split `released`) |
+| Released tasks | 178 on 28 hand-built sites (`data/tasks.jsonl`, split `released`) |
 | Core bill-pay split | 10 payment tasks on 10 sites, 9 portal families (`data/billpay_core_10.jsonl`, split `billpay_core_10`) |
-| Senior portals split | 26 tasks on 7 diverse bill & senior portals (`data/senior_portals.jsonl`, split `senior_portals`) |
-| Held-out split | 42 tasks on 16 sites, 12 portal families (`data/held_out.jsonl`, split `held_out`): never tune on these; see [Held-out split](#held-out-split) |
+| Senior portals split | 36 tasks on 11 diverse bill & senior portals (`data/senior_portals.jsonl`, split `senior_portals`) |
+| Held-out split | 43 tasks on 17 sites, 13 portal families (`data/held_out.jsonl`, split `held_out`): never tune on these; see [Held-out split](#held-out-split) |
 | Portal families | 12, named as exported: AuthorityPay/Muni-Link with InvoiceCloud QuickPay handoff, Edmunds, Epic MyChart, InvoiceCloud, Municipal Online Payments / Tyler Utility Access, Paymentus, PersonaPay, SmartHub, Spotify account, Starnik, Xpress Bill Pay, ePay Utilities/CUSI |
 | Grading | Strict private predicates per task: right invoice, account, amount, method, fee, exactly one new payment, unchanged settings, and reported values that match state |
 | Budgets | Per task, in wall-clock seconds and in metered browser actions |

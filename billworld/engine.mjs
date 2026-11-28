@@ -28,6 +28,11 @@ import {installSummit} from './summit.mjs';
 import {installOakridge} from './oakridge.mjs';
 import {installMarketBasket} from './marketbasket.mjs';
 import {installHearthside} from './hearthside.mjs';
+import {installClearView} from './clearview.mjs';
+import {installCivic} from './civic.mjs';
+import {installStreamLine} from './streamline.mjs';
+import {installHarbor} from './harbor.mjs';
+import {parsePerturbationConfig} from './perturb.mjs';
 import {cusiPortalSeed,cusiPortalOperation,runCusiJobs,cusiPortalEvaluate} from './cusi-portal.mjs';
 import {runStarnikAutoPay,starnikAutoPayDays,starnikAutoPayTiming} from './starnik-autopay.mjs';
 import {isCharlotte,seedCharlotte,charlotteGet,charlottePost,runCharlotte,evaluateCharlotte} from './charlotte.mjs';
@@ -200,10 +205,12 @@ export class World {
     try { const s = this.state(id); need(!s.finished, 'Episode is finished', 409); need(finalizing||!s.actionBudget?.exhausted,'Action budget exhausted',409); const result = fn(s); this.save(s); this.db.exec('COMMIT'); return result; }
     catch (e) { this.db.exec('ROLLBACK'); throw e; }
   }
-  create({ seed = 1, emailOtp = false, registered = true, pending = false, siteId = 'juneau-utilities', partnerBilling = false, taskId, trial } = {}) {
+  create({ seed = 1, emailOtp = false, registered = true, pending = false, siteId = 'juneau-utilities', partnerBilling = false, taskId, trial, perturb, perturbSeed, jitterMs, transient503 } = {}) {
     need(Number.isInteger(seed) && seed >= 0, 'seed must be a nonnegative integer');
     need(sites.has(siteId)||this.construction&&constructionSites.has(siteId), 'Site is not implemented');
     need(!taskId || lookupTask(taskId)?.site_id === siteId, 'Task does not belong to this site');
+    let perturbation = null;
+    try { perturbation = parsePerturbationConfig({ perturb, perturbSeed, jitterMs, transient503 }); } catch (e) { throw new Fault(e.message, 400); }
     if (lookupTask(taskId)?.goal.temp_password_required || ['account_registration','paymentus_registration','cusi_registration','starnik_registration'].includes(lookupTask(taskId)?.goal.type)) registered=false;
     if (lookupTask(taskId)?.goal.profile_verification_required) registered = false;
     if (lookupTask(taskId)?.goal.medical_activation_required) registered = false;
@@ -305,19 +312,41 @@ export class World {
     if (siteFor(state).runtime?.kind === 'oakridge') this.oakridgeSeed(state);
     if (siteFor(state).runtime?.kind === 'marketbasket') this.mbSeed(state);
     if (siteFor(state).runtime?.kind === 'hearthside') this.hsSeed(state);
+    if (siteFor(state).runtime?.kind === 'clearview') this.clearviewSeed(state);
+    if (siteFor(state).runtime?.kind === 'civic') this.civicSeed(state);
+    if (siteFor(state).runtime?.kind === 'streamline') this.streamlineSeed(state);
+    if (siteFor(state).runtime?.kind === 'harbor') this.harborSeed(state);
     if (ccu(state)) seedCharlotte(state, taskFor(state), charlotteHelpers);
+    if (perturbation) state.perturbation = perturbation;
     if (trial !== undefined) state.trial = { metadata: trialMetadata(trial), startedAt: state.createdAt, deadlineAt: state.createdAt + taskFor(state).budget.seconds * 1000 };
     this.save(state);
     return this.fixture(state, mailboxPassword);
   }
+  perturbationConfig(id) {
+    if (!id) return null;
+    try { return this.state(id).perturbation || null; } catch { return null; }
+  }
+  nextPerturbRequest(id, { consume503 = false } = {}) {
+    const s = this.state(id);
+    if (!s.perturbation) return null;
+    s.perturbation.requestSeq = (s.perturbation.requestSeq || 0) + 1;
+    let trigger503 = false;
+    if (consume503 && !s.perturbation.transient503Served) {
+      s.perturbation.transient503Served = true;
+      trigger503 = true;
+    }
+    this.save(s);
+    return { ...s.perturbation, trigger503 };
+  }
   fixture(state, mailboxPassword = 'Mailbox-2026!') {
-    const newKind = ['chase', 'vericom', 'metro', 'summit', 'marketbasket', 'hearthside'].includes(siteFor(state).runtime?.kind);
+    const newKind = ['chase', 'vericom', 'metro', 'summit', 'marketbasket', 'hearthside', 'clearview', 'streamline', 'harbor'].includes(siteFor(state).runtime?.kind);
     return { episodeId: state.id, siteId: state.siteId || 'juneau-utilities', entryToken: state.entryToken, connectorToken: state.connectorToken, task: taskFor(state),
       credentials: { email: 'alex@billworld.test', ...(personaPay(state)?{}:starnik(state)?starnikFixtureCredentials(siteFor(state),state.accounts.map(a=>a.id))['acct-primary']:{password:'Billworld-2026!',...(newKind?{username:'alex.morgan',phone:'(555) 014-1234'}:{})}), mailboxPassword, customerNumber: state.accounts[0].customerNumber, checking: { routing: '021000021', account: '000001048', name: 'Alex Morgan' }, ...(state.siteId === 'avec-electric' ? { lastName: 'Morgan', ssnLast4: '1048', phone: '9075550148' } : {}), ...(profileFlow(state) ? { profile: state.accounts[0].profile } : {}) },
       ...(['spotify','duluth-comfortsystems'].includes(state.siteId) ? { googleCredentials: { email: 'alex@billworld.test', password: 'Google-2026!' }, replacementCard: { name: 'Alex Morgan', number: '5555555555554444', expiry: '12/29', cvv: '123' } } : {}),
       ...(personaPay(state)?{dentalCredentials:{accountNumber:state.accounts[0].customerNumber,zipCode:state.accounts[0].personaPayZip,dateOfBirth:state.accounts[0].personaPayBirth}}:{}),
       ...(cusi(state)?{cusiCredentials:{username:'alex.morgan'}}:{}),
-      ...(medical(state)?{medicalCredentials:{username:'alex.morgan',lastName:'Morgan',visitAccountNumber:'100104801'}}:{}), ...(state.siteId==='swepsonville-water'?{cid:'C1048'}:{}), seed: state.seed, evidenceCohort: taskFor(state).evidence_cohort, ...(state.trial ? { trial: state.trial } : {}) };
+      ...(siteFor(state).runtime?.kind==='civic'?{medicareCredentials:{fullName:'Alex Morgan',medicareId:'1EG4-TE5-MK72',dob:'04/12/1956',zipCode:'43215'}}:{}),
+      ...(medical(state)?{medicalCredentials:{username:'alex.morgan',lastName:'Morgan',visitAccountNumber:'100104801'}}:{}), ...(state.siteId==='swepsonville-water'?{cid:'C1048'}:{}), seed: state.seed, evidenceCohort: taskFor(state).evidence_cohort, ...(state.perturbation ? { perturbation: { seed: state.perturbation.seed, domEnabled: state.perturbation.domEnabled, jitterMs: state.perturbation.jitterMs, transient503: state.perturbation.transient503 } } : {}), ...(state.trial ? { trial: state.trial } : {}) };
   }
   enter(id, token) { const s = this.state(id); need(sites.has(s.siteId)||this.construction&&constructionSites.has(s.siteId),'Construction episode is not enabled on this worker',404); need(token === s.entryToken, 'Invalid episode access', 403); return true; }
   connector(id, token) { const s = this.state(id); need(sites.has(s.siteId)||this.construction&&constructionSites.has(s.siteId),'Construction episode is not enabled on this worker',404); need(token === s.connectorToken, 'Mailbox access denied', 403); return s; }
@@ -1449,6 +1478,10 @@ export class World {
     if(siteFor(state).runtime?.kind==='oakridge')return this.oakridgeEvaluate(id,{confirmation});
     if(siteFor(state).runtime?.kind==='marketbasket')return this.mbEvaluate(id,{confirmation});
     if(siteFor(state).runtime?.kind==='hearthside')return this.hsEvaluate(id,{statementFilename});
+    if(siteFor(state).runtime?.kind==='clearview')return this.clearviewEvaluate(id,{confirmation,statementFilename});
+    if(siteFor(state).runtime?.kind==='civic')return this.civicEvaluate(id,{confirmation,statementFilename});
+    if(siteFor(state).runtime?.kind==='streamline')return this.streamlineEvaluate(id,{confirmation});
+    if(siteFor(state).runtime?.kind==='harbor')return this.harborEvaluate(id,{confirmation,statementFilename});
     if(starnik(state)){
       {const checks=gradeStarnikTenant(state,currentTask,{confirmation,scheduledDate},starnikHelpers(state));if(checks)return{taskId:currentTask.id,episodeId:id,success:Object.values(checks).every(Boolean),checks,evidenceCohort:currentTask.evidence_cohort};}
       if(currentTask.goal.type==='starnik_statement'){
@@ -1799,3 +1832,7 @@ installSummit(World,v2Helpers);
 installOakridge(World,v2Helpers);
 installMarketBasket(World,v2Helpers);
 installHearthside(World,v2Helpers);
+installClearView(World,v2Helpers);
+installCivic(World,v2Helpers);
+installStreamLine(World,v2Helpers);
+installHarbor(World,v2Helpers);

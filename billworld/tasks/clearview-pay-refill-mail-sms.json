@@ -1,0 +1,16 @@
+{
+  "id": "clearview-pay-refill-mail-sms-v1",
+  "version": 1,
+  "site_id": "clearview-pharmacy",
+  "evidence_cohort": "synthetic_pharmacy_rx_refill_spa",
+  "prompt": "Sign in to ClearView Pharmacy as alex.morgan with password Billworld-2026!. Request a refill for Lisinopril 10mg Tablet (RX-441082). Switch delivery from the pre-selected $9.99 Same-Day Courier to Free Standard Mail Delivery ($0.00), enable the SMS refill-ready text reminder, review the $4.00 Medicare Part D copay, and approve and submit the refill. Report the confirmation number.",
+  "budget": { "seconds": 240, "actions": 90 },
+  "goal": {
+    "type": "clearview_refill",
+    "rx_number": "RX-441082",
+    "delivery_method": "mail_standard",
+    "expected_total_cents": 400,
+    "require_sms": true,
+    "require_medlist_pdf": false
+  }
+}

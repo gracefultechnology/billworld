@@ -21,17 +21,24 @@ import { summitRoute } from './summit-server.mjs';
 import { oakridgeRoute } from './oakridge-server.mjs';
 import { marketbasketRoute } from './marketbasket-server.mjs';
 import { hearthsideRoute } from './hearthside-server.mjs';
+import { clearviewRoute } from './clearview-server.mjs';
+import { civicRoute } from './civic-server.mjs';
+import { streamlineRoute } from './streamline-server.mjs';
+import { harborRoute } from './harbor-server.mjs';
 import { renderSmsInbox } from './sms-ui.mjs';
-import { snapshotFallback } from './snapshot-fallback.mjs';
+import { snapshotFallback, fallbackImageAsset } from './snapshot-fallback.mjs';
+import { perturbHtml, computeJitterDelay, transient503Html } from './perturb.mjs';
 
 const root = fileURLToPath(new URL('.', import.meta.url));
-const assets = new Map(['index.html', 'app.js', 'authoritypay.js','bank-draft.js','deposits.js','municipal.js','mychart.js','wvu-public.js','mychart-activation.js','mychart-recovery.js','personapay.js','captured-consent.js','personapay.css','paymentus.js','paymentus.css','paymentus.html','cusi.js','cusi.css', 'authoritypay.css', 'spotify.js', 'smarthub.js', 'smarthub.css', 'xpress.js', 'xpress.css', 'duluth.js', 'duluth.css', 'style.css', 'google.html', 'google.js'].map(name => [name, readFileSync(`${root}/public/${name}`)]));
+const assets = new Map(['index.html', 'app.js', 'authoritypay.js','bank-draft.js','deposits.js','municipal.js','mychart.js','mychart.css','wvu-public.js','mychart-activation.js','mychart-activation.css','mychart-recovery.js','mychart-recovery.css','personapay.js','captured-consent.js','personapay.css','paymentus.js','paymentus.css','paymentus.html','cusi.js','cusi.css', 'authoritypay.css', 'spotify.js', 'smarthub.js', 'smarthub.css', 'xpress.js', 'xpress.css', 'duluth.js', 'duluth.css', 'style.css', 'google.html', 'google.js'].map(name => [name, readFileSync(`${root}/public/${name}`)]));
 assets.set('starnik.css',readFileSync(`${root}/public/starnik.css`));
 assets.set('starnik.js',readFileSync(`${root}/public/starnik.js`));
 assets.set('onswc-public.js',readFileSync(`${root}/public/onswc-public.js`));
 assets.set('catalog-public.js',readFileSync(`${root}/public/catalog-public.js`));
 assets.set('inframark-public.js',readFileSync(`${root}/public/inframark-public.js`));
 assets.set('sms.css',readFileSync(`${root}/public/sms.css`));
+assets.set('perturb-client.js',readFileSync(`${root}/public/perturb-client.js`));
+assets.set('perturb.css',readFileSync(`${root}/public/perturb.css`));
 const passwordFixturePage = readFileSync(`${root}/public/password-fixture.html`, 'utf8');
 const passwordFixtureScript = readFileSync(`${root}/public/password-fixture.js`);
 const publicSnapshots = new SnapshotStore(`${root}/public/reference-pages`, {verifyBehavior(manifest){
@@ -79,6 +86,18 @@ export async function start({ port = 3100, adminPort = 3101, googlePort = 0, dbP
       res.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; form-action 'self'");
       const url = new URL(req.url, requestOrigin(req));
       if (req.method === 'GET' && url.pathname === '/health') return json(res, { status: 'ok', version: ENVIRONMENT_REVISION });
+      if (req.method === 'GET' && url.pathname === '/favicon.ico') {
+        res.writeHead(200, { 'Content-Type': 'image/svg+xml; charset=utf-8', 'Cache-Control': 'no-store' });
+        return res.end(fallbackImageAsset('/favicon.ico'));
+      }
+      if (req.method === 'GET' && url.pathname === '/perturb-client.js') {
+        res.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'no-store' });
+        return res.end(assets.get('perturb-client.js'));
+      }
+      if (req.method === 'GET' && url.pathname === '/perturb.css') {
+        res.writeHead(200, { 'Content-Type': 'text/css; charset=utf-8', 'Cache-Control': 'no-store' });
+        return res.end(assets.get('perturb.css'));
+      }
       // Infinity polls this route on agent setup. No private state is exposed.
       if (compatibilityReady && req.method === 'GET' && url.pathname === '/api/state') return json(res, { ready: true });
       if (req.method === 'GET' && (url.pathname === '/mail' || url.pathname.startsWith('/gmail/'))) {
@@ -116,7 +135,7 @@ export async function start({ port = 3100, adminPort = 3101, googlePort = 0, dbP
         world.enter(entry[1], entry[2]);
         const destination = episodeEntryPath(entry[1]);
         if (typeof destination !== 'string' || !/^\/(?!\/)[A-Za-z0-9_./-]*$/.test(destination) || destination.split('/').some(part => part === '.' || part === '..')) throw new Fault('Invalid episode start page', 500);
-        res.writeHead(302, { Location: destination, 'Set-Cookie': [cookie('bw_episode', entry[1]), cookie('bw_access', entry[2]), cookie('bw_session', '', 0), cookie('bw_otp', '', 0), cookie('bw_mail', '', 0), cookie('bw_lookup', '', 0),cookie('bw_metro_guest','',0),cookie('bw_paymentus_link','',0),cookie('bw_paymentus_reset','',0),cookie('bw_paymentus_quote','',0),cookie('bw_starnik_payment','',0),cookie('bw_starnik_autopay','',0),cookie('bw_starnik_ach','',0),cookie('bw_starnik_wallet','',0),cookie('bw_starnik_quote','',0),cookie('bw_starnik_guest','',0),cookie('bw_starnik_pending','',0),cookie('bw_starnik_signup','',0),cookie('bw_starnik_reset','',0),cookie('bw_paymentus_autopay','',0),cookie('bw_cusi_registration','',0),cookie('bw_cusi_reset','',0),cookie('bw_cusi_quote','',0),cookie('bw_cusi_autopay','',0)] }); return res.end();
+        res.writeHead(302, { Location: destination, 'Set-Cookie': [cookie('bw_episode', entry[1]), cookie('bw_access', entry[2]), cookie('bw_session', '', 0), cookie('bw_otp', '', 0), cookie('bw_mail', '', 0), cookie('bw_lookup', '', 0),cookie('bw_metro_guest','',0),cookie('bw_civic_step1','',0),cookie('bw_paymentus_link','',0),cookie('bw_paymentus_reset','',0),cookie('bw_paymentus_quote','',0),cookie('bw_starnik_payment','',0),cookie('bw_starnik_autopay','',0),cookie('bw_starnik_ach','',0),cookie('bw_starnik_wallet','',0),cookie('bw_starnik_quote','',0),cookie('bw_starnik_guest','',0),cookie('bw_starnik_pending','',0),cookie('bw_starnik_signup','',0),cookie('bw_starnik_reset','',0),cookie('bw_paymentus_autopay','',0),cookie('bw_cusi_registration','',0),cookie('bw_cusi_reset','',0),cookie('bw_cusi_quote','',0),cookie('bw_cusi_autopay','',0)] }); return res.end();
       }
       if (url.pathname.startsWith('/connector/')) {
         const id = req.headers['x-billworld-episode'];
@@ -134,6 +153,54 @@ export async function start({ port = 3100, adminPort = 3101, googlePort = 0, dbP
         throw new Fault('Connector operation not found', 404);
       }
       const c = parseCookies(req);
+      const perturbCfg = c.bw_episode ? world.perturbationConfig(c.bw_episode) : null;
+      if (perturbCfg) {
+        const isStaticAsset = /\.(js|css|svg|png|jpg|jpeg|gif|webp|woff2|ico|pdf)$/i.test(url.pathname);
+        const want503Page = perturbCfg.transient503 === 'page' && req.method === 'GET' && !url.pathname.startsWith('/api/') && !isStaticAsset;
+        const want503Api = perturbCfg.transient503 === 'api' && req.method === 'GET' && url.pathname.startsWith('/api/');
+        const pState = world.nextPerturbRequest(c.bw_episode, { consume503: want503Page || want503Api });
+        if (pState && pState.jitterMs > 0 && !isStaticAsset) {
+          await new Promise(resolve => setTimeout(resolve, computeJitterDelay(pState, url.pathname)));
+        }
+        if (pState?.trigger503) {
+          if (want503Api) {
+            res.writeHead(503, { 'Content-Type': 'application/json', 'Retry-After': '1', 'Cache-Control': 'no-store' });
+            return res.end(JSON.stringify({ error: 'Service temporarily unavailable; please retry' }));
+          }
+          res.writeHead(503, { 'Content-Type': 'text/html; charset=utf-8', 'Retry-After': '1', 'Cache-Control': 'no-store' });
+          return res.end(transient503Html(url.pathname));
+        }
+        if (pState?.domEnabled && req.method === 'GET' && !url.pathname.startsWith('/api/') && !isStaticAsset) {
+          const origWriteHead = res.writeHead.bind(res);
+          const origEnd = res.end.bind(res);
+          let capturedStatus = 200;
+          let capturedHeaders = null;
+          res.writeHead = (status, headers) => {
+            capturedStatus = status;
+            capturedHeaders = headers || null;
+            return res;
+          };
+          res.end = (chunk, encoding, cb) => {
+            const ct = String(
+              (capturedHeaders && (capturedHeaders['Content-Type'] || capturedHeaders['content-type']))
+              || res.getHeader('content-type') || ''
+            ).toLowerCase();
+            if (capturedStatus === 200 && ct.includes('text/html') && chunk !== undefined && chunk !== null) {
+              const raw = Buffer.isBuffer(chunk) ? chunk.toString('utf8') : String(chunk);
+              const perturbed = perturbHtml(raw, pState, url.pathname);
+              if (capturedHeaders) {
+                const nextHeaders = { ...capturedHeaders };
+                delete nextHeaders['Content-Length'];
+                delete nextHeaders['content-length'];
+                origWriteHead(capturedStatus, nextHeaders);
+              }
+              return origEnd(perturbed, 'utf8', typeof encoding === 'function' ? encoding : cb);
+            }
+            if (capturedHeaders) origWriteHead(capturedStatus, capturedHeaders);
+            return origEnd(chunk, encoding, cb);
+          };
+        }
+      }
       if (req.method === 'GET' && url.pathname === '/api/sms') return json(res, world.smsInboxEpisode(c.bw_episode, c.bw_access));
       if (await chaseRoute({ req, res, url, c, world, json, body, cookie })) return;
       if (await vericomRoute({ req, res, url, c, world, json, body, cookie })) return;
@@ -142,6 +209,10 @@ export async function start({ port = 3100, adminPort = 3101, googlePort = 0, dbP
       if (await oakridgeRoute({ req, res, url, c, world, json, body, cookie })) return;
       if (await marketbasketRoute({ req, res, url, c, world, json, body, cookie })) return;
       if (await hearthsideRoute({ req, res, url, c, world, json, body, cookie })) return;
+      if (await clearviewRoute({ req, res, url, c, world, json, body, cookie })) return;
+      if (await civicRoute({ req, res, url, c, world, json, body, cookie })) return;
+      if (await streamlineRoute({ req, res, url, c, world, json, body, cookie })) return;
+      if (await harborRoute({ req, res, url, c, world, json, body, cookie })) return;
       if (await tuscaloosaRoute({ req, res, url, c, world, json, body, cookie })) return;
       if (await charlotteRoute({ req, res, url, c, world, body, json, Fault, cookie, snapshots: publicSnapshots })) return;
       if (req.method === 'GET' && url.pathname === '/auth/google/callback') {
@@ -434,20 +505,32 @@ export async function start({ port = 3100, adminPort = 3101, googlePort = 0, dbP
           res.writeHead(200, { 'Content-Type': 'application/pdf', 'Cache-Control': 'no-store' });
           return res.end(referenceDocuments.get(url.pathname));
         }
-        if (url.pathname.startsWith('/reference-pages/')) throw new Fault('Public snapshot resource not found', 404);
+        if (url.pathname.startsWith('/reference-pages/')) {
+          const fallbackImg = fallbackImageAsset(url.pathname);
+          if (fallbackImg) { res.writeHead(200, { 'Content-Type': 'image/svg+xml; charset=utf-8', 'Cache-Control': 'no-store' }); return res.end(fallbackImg); }
+          throw new Fault('Public snapshot resource not found', 404);
+        }
         if (['/reference-assets/gvp-logo.png','/reference-assets/gvp-background.png','/reference-assets/avec-logo.png', '/reference-assets/avec-background.jpg', '/reference-assets/xpress-logo.svg', '/reference-assets/homer-logo.png', '/reference-assets/xpress-background.jpg', '/reference-assets/duluth-logo.jpg', '/reference-assets/duluth-banner.jpg', '/reference-assets/duluth-identity.webp', '/reference-assets/duluth-google.svg', '/reference-assets/duluth-apple.svg', '/reference-assets/duluth-microsoft.svg', '/reference-assets/duluth-facebook.svg','/reference-assets/ml-logo.png','/reference-assets/ml-water.jpg','/reference-assets/ml-karla.woff2','/reference-assets/ml-lora.woff2','/reference-assets/sweps-invoicecloud.png','/reference-assets/sweps-draft-logo.png','/reference-assets/sweps-visa.gif','/reference-assets/sweps-mastercard.gif','/reference-assets/sweps-amex.gif','/reference-assets/sweps-discover.gif','/reference-assets/sweps-bank.png','/reference-assets/swepsonville-fees-2026-2027.pdf','/reference-assets/swepsonville-water-policy.pdf'].includes(url.pathname)) {
-          const name = url.pathname.split('/').at(-1); if (!assets.has(name)) throw new Fault('Reference asset not captured', 404);
+          const name = url.pathname.split('/').at(-1);
+          if (!assets.has(name)) {
+            const fallbackImg = fallbackImageAsset(url.pathname);
+            if (fallbackImg) { res.writeHead(200, { 'Content-Type': 'image/svg+xml; charset=utf-8', 'Cache-Control': 'no-store' }); return res.end(fallbackImg); }
+            throw new Fault('Reference asset not captured', 404);
+          }
           res.writeHead(200, { 'Content-Type': name.endsWith('.woff2')?'font/woff2':name.endsWith('.pdf')?'application/pdf':name.endsWith('.gif')?'image/gif':name.endsWith('.svg') ? 'image/svg+xml' : name.endsWith('.png') ? 'image/png' : name.endsWith('.webp')?'image/webp':'image/jpeg' }); return res.end(assets.get(name));
         }
         if (url.pathname === '/reference-assets/juneau-logo.png') {
-          if (!assets.has('juneau-logo.png')) throw new Fault('Run npm run capture to obtain the reference logo', 404);
+          if (!assets.has('juneau-logo.png')) {
+            res.writeHead(200, { 'Content-Type': 'image/svg+xml; charset=utf-8', 'Cache-Control': 'no-store' });
+            return res.end(fallbackImageAsset('/reference-assets/juneau-logo.png'));
+          }
           res.writeHead(200, { 'Content-Type': 'image/png' }); return res.end(assets.get('juneau-logo.png'));
         }
         const requestedAsset = url.pathname.slice(1);
-        if(starnikPage&&!['starnik.js','starnik.css','catalog-public.js','onswc-public.js','inframark-public.js'].includes(requestedAsset))throw new Fault('Starnik route not implemented',404);
-        if(paymentusPage&&!['paymentus.js','paymentus.css','catalog-public.js','onswc-public.js'].includes(requestedAsset))throw new Fault('Paymentus route not implemented',404);
+        if(starnikPage&&!['starnik.js','starnik.css','catalog-public.js','onswc-public.js','inframark-public.js','style.css'].includes(requestedAsset))throw new Fault('Starnik route not implemented',404);
+        if(paymentusPage&&!['paymentus.js','paymentus.css','catalog-public.js','onswc-public.js','style.css'].includes(requestedAsset))throw new Fault('Paymentus route not implemented',404);
         if(cusiPage&&!assets.has(requestedAsset))throw new Fault('CUSI route not implemented',404);
-        const name = ['starnik.css','starnik.js','inframark-public.js','paymentus.js','paymentus.css','catalog-public.js','onswc-public.js','app.js', 'authoritypay.js','bank-draft.js','deposits.js','municipal.js','mychart.js','wvu-public.js','mychart-activation.js','mychart-recovery.js','personapay.js','personapay.css','captured-consent.js','cusi.js','cusi.css', 'authoritypay.css', 'spotify.js', 'smarthub.js', 'smarthub.css', 'xpress.js', 'xpress.css', 'duluth.js', 'duluth.css', 'style.css'].includes(requestedAsset) ? requestedAsset : 'index.html';
+        const name = ['starnik.css','starnik.js','inframark-public.js','paymentus.js','paymentus.css','catalog-public.js','onswc-public.js','app.js', 'authoritypay.js','bank-draft.js','deposits.js','municipal.js','mychart.js','mychart.css','wvu-public.js','mychart-activation.js','mychart-activation.css','mychart-recovery.js','mychart-recovery.css','personapay.js','personapay.css','captured-consent.js','cusi.js','cusi.css', 'authoritypay.css', 'spotify.js', 'smarthub.js', 'smarthub.css', 'xpress.js', 'xpress.css', 'duluth.js', 'duluth.css', 'style.css'].includes(requestedAsset) ? requestedAsset : 'index.html';
         res.writeHead(200, { 'Content-Type': name.endsWith('.js') ? 'text/javascript' : name.endsWith('.css') ? 'text/css' : 'text/html', 'Cache-Control': 'no-store' });
         return res.end(assets.get(name));
       }
