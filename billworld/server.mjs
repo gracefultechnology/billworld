@@ -22,6 +22,7 @@ import { oakridgeRoute } from './oakridge-server.mjs';
 import { marketbasketRoute } from './marketbasket-server.mjs';
 import { hearthsideRoute } from './hearthside-server.mjs';
 import { renderSmsInbox } from './sms-ui.mjs';
+import { snapshotFallback } from './snapshot-fallback.mjs';
 
 const root = fileURLToPath(new URL('.', import.meta.url));
 const assets = new Map(['index.html', 'app.js', 'authoritypay.js','bank-draft.js','deposits.js','municipal.js','mychart.js','wvu-public.js','mychart-activation.js','mychart-recovery.js','personapay.js','captured-consent.js','personapay.css','paymentus.js','paymentus.css','paymentus.html','cusi.js','cusi.css', 'authoritypay.css', 'spotify.js', 'smarthub.js', 'smarthub.css', 'xpress.js', 'xpress.css', 'duluth.js', 'duluth.css', 'style.css', 'google.html', 'google.js'].map(name => [name, readFileSync(`${root}/public/${name}`)]));
@@ -407,6 +408,13 @@ export async function start({ port = 3100, adminPort = 3101, googlePort = 0, dbP
           // A captured cookie banner is closable, as on the source site (captured-consent.js).
           if(snapshot.contentType==='text/html'&&(markup??snapshot.content.toString('utf8')).includes('cookie-consent-banner__btn'))markup=(markup??snapshot.content.toString('utf8')).replace('</body>','<script src="/captured-consent.js" defer></script></body>');
           return res.end(markup??snapshot.content);
+        }
+        if (c.bw_episode) {
+          const fallbackHtml = snapshotFallback(world.session(c.bw_episode, null).site, url.pathname);
+          if (fallbackHtml) {
+            res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
+            return res.end(fallbackHtml);
+          }
         }
         if (tls && c.bw_episode && (starnikPage || cusiPage)) {
           const { siteId, taskId } = world.state(c.bw_episode);
