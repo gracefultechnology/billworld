@@ -4,6 +4,9 @@ const passwordLoginFixtures = new Map([
   ['onswc', { taskId: 'onswc-username-login-v1', label: 'ONSWC', identity: 'username', entryPath: '/RP_Default.aspx', fallback: 'starnik' }],
   ['inframark', { taskId: 'inframark-username-login-v1', label: 'Inframark', identity: 'username', entryPath: '/RP_Default.aspx', fallback: 'starnik' }],
   ['lockwood', { taskId: 'lockwood-username-login-v1', label: 'City of Lockwood', identity: 'cusiUsername', entryPath: '/Account/Login', fallback: 'cusi' }],
+  ['chase-cards', { taskId: 'chase-email-login-v1', label: 'Chase Credit Cards', identity: 'username', entryPath: '/logon' }],
+  ['vericom-telecom', { taskId: 'vericom-email-login-v1', label: 'VeriCom Fiber & Home Internet', identity: 'username', entryPath: '/signin' }],
+  ['metro-grid-utility', { taskId: 'metro-email-login-v1', label: 'MetroGrid Electric and Water', identity: 'username', entryPath: '/login' }],
 ]);
 
 export const passwordLoginFixture = (siteId) => passwordLoginFixtures.get(siteId);

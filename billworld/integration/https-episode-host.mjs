@@ -53,8 +53,9 @@ export async function startHttpsEpisode({siteId='juneau-utilities',taskId,seed=1
    runId:report.runId,episodeId:fixture.episodeId,siteId,seed,
    task:{id:fixture.task.id,version:fixture.task.version,prompt:fixture.task.prompt,budget:fixture.task.budget},
    startUrl:`${server.baseUrl}/enter/${fixture.episodeId}/${fixture.entryToken}`,
-   mailboxUrl:server.baseUrl+'/mail',googleUrl:server.googleUrl,
+   mailboxUrl:server.baseUrl+'/mail',smsUrl:server.baseUrl+'/sms',googleUrl:server.googleUrl,
    connector:{runId:report.runId,episodeId:fixture.episodeId,url:server.baseUrl+'/connector/messages',headers:{Authorization:`Bearer ${fixture.connectorToken}`,'X-Billworld-Episode':fixture.episodeId}},
+   smsConnector:{runId:report.runId,episodeId:fixture.episodeId,url:server.baseUrl+'/connector/sms',headers:{Authorization:`Bearer ${fixture.connectorToken}`,'X-Billworld-Episode':fixture.episodeId}},
    persona:{runId:report.runId,episodeId:fixture.episodeId,credentials:fixture.credentials},
   };
   for(const name of ['googleCredentials','replacementCard','dentalCredentials','cusiCredentials','medicalCredentials','cid'])if(fixture[name]!==undefined)agentInputs.persona[name]=fixture[name];

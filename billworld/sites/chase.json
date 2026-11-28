@@ -1,0 +1,30 @@
+{
+  "id": "chase-cards",
+  "name": "Chase Credit Cards",
+  "portal_family": "Chase Online",
+  "revision": "0.1.0",
+  "implementation_status": "first_slice",
+  "catalog_records": [
+    {
+      "category": "credit-cards",
+      "name": "Chase Credit Cards"
+    }
+  ],
+  "documented_policy": {
+    "payment_methods": ["Checking account (ACH)", "Savings account (ACH)"],
+    "payment_fee_cents": 0,
+    "cutoff_time": "8:00 PM ET same calendar day",
+    "scheduling_window_days": 60,
+    "credit_card_to_credit_card_allowed": false
+  },
+  "fidelity_limits": [
+    "Simulated local Chase Online credit card SPA with open Shadow DOM custom elements, multi-card accounts, 2FA over local /mail and /sms, AutoPay upsell interstitial, pending-payment guard, and synthetic PDF statements.",
+    "Balances, account numbers, transactions, and confirmation numbers are synthetic test fixtures."
+  ],
+  "runtime": {
+    "kind": "chase",
+    "frontend": "chase",
+    "mail_sender_slug": "chase"
+  },
+  "default_task_id": "chase-pay-freedom-v1"
+}

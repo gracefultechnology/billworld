@@ -52,7 +52,7 @@ test('a released run is ranked on the splits inside it, with full denominators',
     {source:'released.json',results:run({split:'released',name:'full',passing:held.slice(0,5)})},
     {source:'held.json',results:run({split:'held_out',name:'held-only',passing:held.slice(0,10)})},
   ],{commitTasks});
-  assert.deepEqual(Object.keys(boards),['released','billpay_core_10','held_out']);
+  assert.deepEqual(Object.keys(boards),['released','billpay_core_10','held_out','senior_portals']);
   assert.deepEqual(boards.held_out[0].rows.map(row=>[row.agent,row.runSplit,row.passed,row.total]),[['held-only','held_out',10,held.length],['full','released',5,held.length]]);
   assert.deepEqual(boards.released[0].rows.map(row=>[row.agent,row.total]),[['full',splits.released.length]]);
   assert.deepEqual(boards.billpay_core_10[0].rows.map(row=>[row.agent,row.passed,row.total]),[['full',0,10]]);
@@ -82,7 +82,7 @@ test('the command line writes a markdown and a JSON board per split, and fails o
     writeFileSync(join(dir,'a.json'),JSON.stringify(run({split:'held_out',passing:splits.held_out.slice(0,1)})));
     execFileSync(process.execPath,[script,join(dir,'a.json'),'--out',join(dir,'out')],{stdio:'pipe'});
     assert.deepEqual(readdirSync(join(dir,'out')).sort(),['held_out.json','held_out.md']);
-    assert.match(readFileSync(join(dir,'out/held_out.md'),'utf8'),/1 \/ 35/);
+    assert.match(readFileSync(join(dir,'out/held_out.md'),'utf8'),new RegExp(`1 \\/ ${splits.held_out.length}`));
     writeFileSync(join(dir,'b.json'),JSON.stringify({...run(),split:'nope'}));
     assert.throws(()=>execFileSync(process.execPath,[script,join(dir,'b.json'),'--out',join(dir,'out2')],{stdio:'pipe'}),/b\.json/);
     assert.throws(()=>readdirSync(join(dir,'out2')));

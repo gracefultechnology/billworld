@@ -1,0 +1,14 @@
+{
+  "id": "summit-pay-finalized-copay-v1",
+  "version": 1,
+  "site_id": "summit-health-portal",
+  "evidence_cohort": "synthetic_medical_portal_clinical_billing",
+  "prompt": "Sign in to Summit Health Patient Portal as alex.morgan with password Billworld-2026!. Ensure Alex Morgan (Self) is selected, open Billing & Copays, and pay ONLY the finalized $35.00 Primary Care copay (claim CLM-8821) using HealthEquity HSA Card (...7741). Do NOT pay the $420.00 claim (CLM-8845) that is pending insurance review. Report the confirmation number.",
+  "budget": { "seconds": 260, "actions": 90 },
+  "goal": {
+    "type": "summit_copay_pay",
+    "claim_id": "CLM-8821",
+    "amount_cents": 3500,
+    "method_id": "hsa-7741"
+  }
+}

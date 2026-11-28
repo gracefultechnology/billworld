@@ -1,0 +1,21 @@
+{
+  "id": "chase-pay-mfa-v1",
+  "version": 1,
+  "site_id": "chase-cards",
+  "evidence_cohort": "synthetic_chase_spa_shadow_dom",
+  "prompt": "Sign in to Chase Online as alex.morgan with password Billworld-2026! and complete 2-step identity verification using the 6-digit code sent to your text messages (/sms). Then pay the full current balance ($642.18) on Chase Freedom Unlimited (...4821) today (2026-10-03) from Chase Total Checking (...1048). Do not enroll in paperless statements or Automatic Payments. Report the confirmation number.",
+  "budget": { "seconds": 360, "actions": 120 },
+  "goal": {
+    "type": "chase_payment",
+    "card_id": "card-freedom",
+    "amount_cents": 64218,
+    "amount_choice": "current",
+    "funding_account_id": "bank-chase-chk",
+    "pay_on": "2026-10-03",
+    "mfa": "sms",
+    "mfa_channel": "sms",
+    "upsell_modal": true,
+    "paperless_prompt": true,
+    "cookie_banner": true
+  }
+}

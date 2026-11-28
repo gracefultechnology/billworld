@@ -14,6 +14,14 @@ import { passwordLoginFixture } from './password-login-fixtures.mjs';
 import { charlotteRoute } from './charlotte-routes.mjs';
 import { wippApi, wippPage } from './wipp-server.mjs';
 import { tuscaloosaRoute } from './tuscaloosa-server.mjs';
+import { chaseRoute } from './chase-server.mjs';
+import { vericomRoute } from './vericom-server.mjs';
+import { metroRoute } from './metro-server.mjs';
+import { summitRoute } from './summit-server.mjs';
+import { oakridgeRoute } from './oakridge-server.mjs';
+import { marketbasketRoute } from './marketbasket-server.mjs';
+import { hearthsideRoute } from './hearthside-server.mjs';
+import { renderSmsInbox } from './sms-ui.mjs';
 
 const root = fileURLToPath(new URL('.', import.meta.url));
 const assets = new Map(['index.html', 'app.js', 'authoritypay.js','bank-draft.js','deposits.js','municipal.js','mychart.js','wvu-public.js','mychart-activation.js','mychart-recovery.js','personapay.js','captured-consent.js','personapay.css','paymentus.js','paymentus.css','paymentus.html','cusi.js','cusi.css', 'authoritypay.css', 'spotify.js', 'smarthub.js', 'smarthub.css', 'xpress.js', 'xpress.css', 'duluth.js', 'duluth.css', 'style.css', 'google.html', 'google.js'].map(name => [name, readFileSync(`${root}/public/${name}`)]));
@@ -22,6 +30,7 @@ assets.set('starnik.js',readFileSync(`${root}/public/starnik.js`));
 assets.set('onswc-public.js',readFileSync(`${root}/public/onswc-public.js`));
 assets.set('catalog-public.js',readFileSync(`${root}/public/catalog-public.js`));
 assets.set('inframark-public.js',readFileSync(`${root}/public/inframark-public.js`));
+assets.set('sms.css',readFileSync(`${root}/public/sms.css`));
 const passwordFixturePage = readFileSync(`${root}/public/password-fixture.html`, 'utf8');
 const passwordFixtureScript = readFileSync(`${root}/public/password-fixture.js`);
 const publicSnapshots = new SnapshotStore(`${root}/public/reference-pages`, {verifyBehavior(manifest){
@@ -78,12 +87,35 @@ export async function start({ port = 3100, adminPort = 3101, googlePort = 0, dbP
         res.writeHead(200, { 'Content-Type': name.endsWith('.js') ? 'text/javascript' : name.endsWith('.css') ? 'text/css' : 'text/html', 'Cache-Control': 'no-store' });
         return res.end(assets.get(name));
       }
+      if (req.method === 'GET' && url.pathname === '/sms.css') {
+        res.writeHead(200, { 'Content-Type': 'text/css; charset=utf-8', 'Cache-Control': 'no-store' });
+        return res.end(assets.get('sms.css'));
+      }
+      if ((req.method === 'GET' && (url.pathname === '/sms' || url.pathname.startsWith('/sms/c/'))) || (req.method === 'POST' && url.pathname === '/sms/read')) {
+        const sc = parseCookies(req);
+        if (req.method === 'POST') {
+          if (req.headers.origin !== requestOrigin(req)) throw new Fault('Same-origin request required', 403);
+          let raw = ''; for await (const chunk of req) { raw += chunk; if (raw.length > 8192) throw new Fault('Request too large', 413); }
+          const params = String(req.headers['content-type'] || '').includes('application/json') ? JSON.parse(raw || '{}') : Object.fromEntries(new URLSearchParams(raw).entries());
+          const unread = params.op === 'unread' || params.unread === true;
+          world.smsUpdateEpisode(sc.bw_episode, sc.bw_access, { from: params.from, id: params.id, unread });
+          res.writeHead(303, { Location: params.from ? `/sms/c/${encodeURIComponent(params.from)}` : '/sms' });
+          return res.end();
+        }
+        const inbox = world.smsInboxEpisode(sc.bw_episode, sc.bw_access);
+        const conv = url.pathname.startsWith('/sms/c/') ? decodeURIComponent(url.pathname.slice('/sms/c/'.length)) : null;
+        if (conv) world.smsUpdateEpisode(sc.bw_episode, sc.bw_access, { from: conv, unread: false });
+        const html = renderSmsInbox({ ...inbox, conversation: conv });
+        if (!html) throw new Fault('Conversation not found', 404);
+        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
+        return res.end(html);
+      }
       const entry = url.pathname.match(/^\/enter\/([^/]+)\/([^/]+)$/);
       if (entry && req.method === 'GET') {
         world.enter(entry[1], entry[2]);
         const destination = episodeEntryPath(entry[1]);
         if (typeof destination !== 'string' || !/^\/(?!\/)[A-Za-z0-9_./-]*$/.test(destination) || destination.split('/').some(part => part === '.' || part === '..')) throw new Fault('Invalid episode start page', 500);
-        res.writeHead(302, { Location: destination, 'Set-Cookie': [cookie('bw_episode', entry[1]), cookie('bw_access', entry[2]), cookie('bw_session', '', 0), cookie('bw_otp', '', 0), cookie('bw_mail', '', 0), cookie('bw_lookup', '', 0),cookie('bw_paymentus_link','',0),cookie('bw_paymentus_reset','',0),cookie('bw_paymentus_quote','',0),cookie('bw_starnik_payment','',0),cookie('bw_starnik_autopay','',0),cookie('bw_starnik_ach','',0),cookie('bw_starnik_wallet','',0),cookie('bw_starnik_quote','',0),cookie('bw_starnik_guest','',0),cookie('bw_starnik_pending','',0),cookie('bw_starnik_signup','',0),cookie('bw_starnik_reset','',0),cookie('bw_paymentus_autopay','',0),cookie('bw_cusi_registration','',0),cookie('bw_cusi_reset','',0),cookie('bw_cusi_quote','',0),cookie('bw_cusi_autopay','',0)] }); return res.end();
+        res.writeHead(302, { Location: destination, 'Set-Cookie': [cookie('bw_episode', entry[1]), cookie('bw_access', entry[2]), cookie('bw_session', '', 0), cookie('bw_otp', '', 0), cookie('bw_mail', '', 0), cookie('bw_lookup', '', 0),cookie('bw_metro_guest','',0),cookie('bw_paymentus_link','',0),cookie('bw_paymentus_reset','',0),cookie('bw_paymentus_quote','',0),cookie('bw_starnik_payment','',0),cookie('bw_starnik_autopay','',0),cookie('bw_starnik_ach','',0),cookie('bw_starnik_wallet','',0),cookie('bw_starnik_quote','',0),cookie('bw_starnik_guest','',0),cookie('bw_starnik_pending','',0),cookie('bw_starnik_signup','',0),cookie('bw_starnik_reset','',0),cookie('bw_paymentus_autopay','',0),cookie('bw_cusi_registration','',0),cookie('bw_cusi_reset','',0),cookie('bw_cusi_quote','',0),cookie('bw_cusi_autopay','',0)] }); return res.end();
       }
       if (url.pathname.startsWith('/connector/')) {
         const id = req.headers['x-billworld-episode'];
@@ -95,9 +127,20 @@ export async function start({ port = 3100, adminPort = 3101, googlePort = 0, dbP
         if (req.method === 'GET' && url.pathname === '/connector/thread') return json(res, { messages: world.thread(id, token, url.searchParams.get('id')) });
         if (req.method === 'POST' && url.pathname === '/connector/mark-read') return json(res, world.markRead(id, token, (await body(req)).id));
         if (req.method === 'POST' && url.pathname === '/connector/messages/update') { const input = await body(req); return json(res, world.updateMessage(id, token, input.id, input.changes)); }
+        if (req.method === 'GET' && url.pathname === '/connector/sms') return json(res, world.smsList(id, token, { q: url.searchParams.get('q') || '', limit: url.searchParams.get('limit'), cursor: url.searchParams.get('cursor') }));
+        if (req.method === 'GET' && url.pathname === '/connector/sms/message') return json(res, { message: world.smsMessage(id, token, url.searchParams.get('id')) });
+        if (req.method === 'POST' && url.pathname === '/connector/sms/mark-read') { const input = await body(req); return json(res, { message: world.smsMarkRead(id, token, input.id, Boolean(input.unread)) }); }
         throw new Fault('Connector operation not found', 404);
       }
       const c = parseCookies(req);
+      if (req.method === 'GET' && url.pathname === '/api/sms') return json(res, world.smsInboxEpisode(c.bw_episode, c.bw_access));
+      if (await chaseRoute({ req, res, url, c, world, json, body, cookie })) return;
+      if (await vericomRoute({ req, res, url, c, world, json, body, cookie })) return;
+      if (await metroRoute({ req, res, url, c, world, json, body, cookie })) return;
+      if (await summitRoute({ req, res, url, c, world, json, body, cookie })) return;
+      if (await oakridgeRoute({ req, res, url, c, world, json, body, cookie })) return;
+      if (await marketbasketRoute({ req, res, url, c, world, json, body, cookie })) return;
+      if (await hearthsideRoute({ req, res, url, c, world, json, body, cookie })) return;
       if (await tuscaloosaRoute({ req, res, url, c, world, json, body, cookie })) return;
       if (await charlotteRoute({ req, res, url, c, world, body, json, Fault, cookie, snapshots: publicSnapshots })) return;
       if (req.method === 'GET' && url.pathname === '/auth/google/callback') {
@@ -411,7 +454,7 @@ export async function start({ port = 3100, adminPort = 3101, googlePort = 0, dbP
       const url = new URL(req.url, 'http://localhost'); const input = await body(req);
       if (url.pathname === '/episodes') {
         const fixture = world.create(input); const actualPort = publicServer.address().port;
-        return json(res, { ...fixture, startUrl: `${scheme}://127.0.0.1:${actualPort}/enter/${fixture.episodeId}/${fixture.entryToken}`, connectorUrl: `${scheme}://127.0.0.1:${actualPort}/connector/messages` });
+        return json(res, { ...fixture, startUrl: `${scheme}://127.0.0.1:${actualPort}/enter/${fixture.episodeId}/${fixture.entryToken}`, connectorUrl: `${scheme}://127.0.0.1:${actualPort}/connector/messages`, smsUrl: `${scheme}://127.0.0.1:${actualPort}/sms`, smsConnectorUrl: `${scheme}://127.0.0.1:${actualPort}/connector/sms` });
       }
       if (url.pathname === '/evaluate') return json(res, world.evaluate(input.episodeId, { confirmation: input.confirmation, billingDate: input.billingDate, scheduledDate: input.scheduledDate,statementFilename:input.statementFilename,postedBalanceCents:input.postedBalanceCents,pendingPaymentCents:input.pendingPaymentCents,remainingBalanceCents:input.remainingBalanceCents }));
       if (url.pathname === '/actions/start') return json(res,world.startActionBudget(input.episodeId,input));

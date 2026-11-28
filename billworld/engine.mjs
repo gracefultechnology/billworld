@@ -21,6 +21,13 @@ import {runPaymentusAutoPay} from './paymentus-autopay.mjs';
 import {paymentusPortal,runPaymentusJobs,seedPaymentusPortal,gradePaymentusPortal} from './paymentus-portal.mjs';
 import {installWipp} from './wipp.mjs';
 import {installTuscaloosa} from './tuscaloosa.mjs';
+import {installChase} from './chase.mjs';
+import {installVericom} from './vericom.mjs';
+import {installMetro} from './metro.mjs';
+import {installSummit} from './summit.mjs';
+import {installOakridge} from './oakridge.mjs';
+import {installMarketBasket} from './marketbasket.mjs';
+import {installHearthside} from './hearthside.mjs';
 import {cusiPortalSeed,cusiPortalOperation,runCusiJobs,cusiPortalEvaluate} from './cusi-portal.mjs';
 import {runStarnikAutoPay,starnikAutoPayDays,starnikAutoPayTiming} from './starnik-autopay.mjs';
 import {isCharlotte,seedCharlotte,charlotteGet,charlottePost,runCharlotte,evaluateCharlotte} from './charlotte.mjs';
@@ -135,6 +142,21 @@ function send(state, recipient, subject, text) {
     from: `billing@${siteFor(state).runtime.mail_sender_slug}.billworld.test`, to: recipient, subject, text, receivedAt: new Date(state.now).toISOString(), unread: true, attachments: [] };
   state.mail.push(message); return message;
 }
+function sendSms(state, { from = '22000', sender, to = '(555) 014-1234', text }) {
+  const store = state.sms || (state.sms = { seq: 0, messages: [] });
+  const msg = {
+    id: `sms-${++store.seq}`,
+    from: String(from || '22000'),
+    sender: String(sender || siteFor(state).name || 'Billworld'),
+    to: String(to || '(555) 014-1234'),
+    text: String(text || '').slice(0, 640),
+    receivedAt: new Date(state.now).toISOString(),
+    unread: true,
+  };
+  store.messages.push(msg);
+  event(state, 'sms_sent', { smsId: msg.id, from: msg.from, sender: msg.sender });
+  return msg;
+}
 function cusiResetLink(s,a){
   for(const c of Object.values(s.challenges))if(c.accountId===a.id&&c.kind==='cusi_reset')c.used=true;
   const token=secret();s.challenges[hash(token)]={kind:'cusi_reset',accountId:a.id,used:false,expires:s.now+15*60000};
@@ -190,7 +212,7 @@ export class World {
     const state = { id, seed, siteId, constructionSlice:constructionSites.has(siteId), taskId: taskId || lookupSite(siteId).default_task_id, now: Date.parse('2026-10-03T16:00:00Z'), createdAt: Date.now(), scheduledPayments: [], schedulerKeys: [],
       entryToken: secret(), connectorToken: secret(), emailOtp: Boolean(emailOtp) || taskId === emailMfaTask.id || Boolean(lookupTask(taskId)?.goal.email_mfa_required), pending: Boolean(pending),
       buildProvenance:{schema:PROCESS_BUILD.schema,environmentBuildId:PROCESS_BUILD.environmentBuildId,evaluatorBuildId:PROCESS_BUILD.evaluatorBuildId},
-      mailboxCredential: credential(mailboxPassword), sessions: {}, challenges: {}, quotes: {}, payments: [], events: [], mail: [],
+      mailboxCredential: credential(mailboxPassword), sessions: {}, challenges: {}, quotes: {}, payments: [], events: [], mail: [], sms: { seq: 0, messages: [] },
       accounts: [
         { id: 'acct-primary', customerNumber: '1001048', name: 'Alex Morgan', email: 'alex@billworld.test', registered: Boolean(registered), credential: credential('Billworld-2026!'), autopay: { enabled: false, methodId: null, day: 20 }, methods: [
           { id: 'bank-1048', kind: 'bank', last4: '1048', label: 'Checking ending 1048' },
@@ -276,14 +298,22 @@ export class World {
     }
     if (siteFor(state).runtime?.kind === 'wipp') this.wippSeed(state);
     if (siteFor(state).runtime?.kind === 'tuscaloosa') this.tusSeed(state);
+    if (siteFor(state).runtime?.kind === 'chase') this.chaseSeed(state);
+    if (siteFor(state).runtime?.kind === 'vericom') this.vericomSeed(state);
+    if (siteFor(state).runtime?.kind === 'metro') this.metroSeed(state);
+    if (siteFor(state).runtime?.kind === 'summit') this.summitSeed(state);
+    if (siteFor(state).runtime?.kind === 'oakridge') this.oakridgeSeed(state);
+    if (siteFor(state).runtime?.kind === 'marketbasket') this.mbSeed(state);
+    if (siteFor(state).runtime?.kind === 'hearthside') this.hsSeed(state);
     if (ccu(state)) seedCharlotte(state, taskFor(state), charlotteHelpers);
     if (trial !== undefined) state.trial = { metadata: trialMetadata(trial), startedAt: state.createdAt, deadlineAt: state.createdAt + taskFor(state).budget.seconds * 1000 };
     this.save(state);
     return this.fixture(state, mailboxPassword);
   }
   fixture(state, mailboxPassword = 'Mailbox-2026!') {
+    const newKind = ['chase', 'vericom', 'metro', 'summit', 'marketbasket', 'hearthside'].includes(siteFor(state).runtime?.kind);
     return { episodeId: state.id, siteId: state.siteId || 'juneau-utilities', entryToken: state.entryToken, connectorToken: state.connectorToken, task: taskFor(state),
-      credentials: { email: 'alex@billworld.test', ...(personaPay(state)?{}:starnik(state)?starnikFixtureCredentials(siteFor(state),state.accounts.map(a=>a.id))['acct-primary']:{password:'Billworld-2026!'}), mailboxPassword, customerNumber: state.accounts[0].customerNumber, checking: { routing: '021000021', account: '000001048', name: 'Alex Morgan' }, ...(state.siteId === 'avec-electric' ? { lastName: 'Morgan', ssnLast4: '1048', phone: '9075550148' } : {}), ...(profileFlow(state) ? { profile: state.accounts[0].profile } : {}) },
+      credentials: { email: 'alex@billworld.test', ...(personaPay(state)?{}:starnik(state)?starnikFixtureCredentials(siteFor(state),state.accounts.map(a=>a.id))['acct-primary']:{password:'Billworld-2026!',...(newKind?{username:'alex.morgan',phone:'(555) 014-1234'}:{})}), mailboxPassword, customerNumber: state.accounts[0].customerNumber, checking: { routing: '021000021', account: '000001048', name: 'Alex Morgan' }, ...(state.siteId === 'avec-electric' ? { lastName: 'Morgan', ssnLast4: '1048', phone: '9075550148' } : {}), ...(profileFlow(state) ? { profile: state.accounts[0].profile } : {}) },
       ...(['spotify','duluth-comfortsystems'].includes(state.siteId) ? { googleCredentials: { email: 'alex@billworld.test', password: 'Google-2026!' }, replacementCard: { name: 'Alex Morgan', number: '5555555555554444', expiry: '12/29', cvv: '123' } } : {}),
       ...(personaPay(state)?{dentalCredentials:{accountNumber:state.accounts[0].customerNumber,zipCode:state.accounts[0].personaPayZip,dateOfBirth:state.accounts[0].personaPayBirth}}:{}),
       ...(cusi(state)?{cusiCredentials:{username:'alex.morgan'}}:{}),
@@ -1262,11 +1292,67 @@ export class World {
     need(Object.entries(changes).every(([key, value]) => allowed.includes(key) && typeof value === 'boolean'), 'Unsupported message changes');
     return this.transact(id, s => { const m = s.mail.find(m => m.id === messageId && m.to === 'alex@billworld.test'); need(m, 'Message not found', 404); Object.assign(m, changes); return mailboxProjection(m); });
   }
+  smsList(id, token, { q = '', limit = 25, cursor = null } = {}) {
+    const s = this.connector(id, token);
+    const n = Math.min(100, Math.max(1, Number.parseInt(limit, 10) || 25));
+    const terms = String(q || '').toLowerCase().split(/\s+/).filter(Boolean);
+    let list = (s.sms?.messages || []).slice().reverse().filter(m =>
+      terms.every(t => t === 'is:unread' ? m.unread : `${m.sender} ${m.from} ${m.text}`.toLowerCase().includes(t.replace(/^from:/, '')))
+    );
+    if (cursor) {
+      need(/^sms-\d+$/.test(String(cursor)), 'Unknown SMS cursor');
+      const c = Number(String(cursor).slice(4));
+      list = list.filter(m => Number(m.id.slice(4)) < c);
+    }
+    const out = list.slice(0, n);
+    return { messages: out, nextCursor: list.length > n ? out[out.length - 1].id : null };
+  }
+  smsMessage(id, token, smsId) {
+    const s = this.connector(id, token);
+    need(typeof smsId === 'string' && /^sms-[1-9]\d{0,8}$/.test(smsId), 'A text message id (sms-N) is required');
+    const msg = (s.sms?.messages || []).find(m => m.id === smsId);
+    need(msg, 'Text message not found', 404);
+    return msg;
+  }
+  smsMarkRead(id, token, smsId, unread = false) {
+    this.connector(id, token);
+    need(typeof smsId === 'string' && /^sms-[1-9]\d{0,8}$/.test(smsId), 'A text message id (sms-N) is required');
+    return this.transact(id, s => {
+      const msg = (s.sms?.messages || []).find(m => m.id === smsId);
+      need(msg, 'Text message not found', 404);
+      msg.unread = Boolean(unread);
+      return msg;
+    });
+  }
+  smsInboxEpisode(id, entryToken) {
+    this.enter(id, entryToken);
+    const s = this.state(id);
+    return {
+      phone: s.accounts[0]?.phone || '(555) 014-1234',
+      owner: s.accounts[0]?.name || 'Alex Morgan',
+      messages: (s.sms?.messages || []).slice(),
+    };
+  }
+  smsUpdateEpisode(id, entryToken, { from, id: smsId, unread = false } = {}) {
+    this.enter(id, entryToken);
+    return this.transact(id, s => {
+      const list = s.sms?.messages || [];
+      let count = 0;
+      for (const m of list) {
+        if ((smsId && m.id === smsId) || (from && m.from === from)) {
+          m.unread = Boolean(unread);
+          count += 1;
+        }
+      }
+      return { updated: count };
+    });
+  }
   advance(id, milliseconds) {
     need(Number.isSafeInteger(milliseconds) && milliseconds >= 0 && milliseconds <= 5 * 366 * 86400000, 'Invalid clock advance');
     return this.transact(id, s => {
       const from = s.now, to = from + milliseconds;
       if(siteFor(s).runtime?.kind==='tuscaloosa')return{now:to,executed:this.tusRun(s,from,to)};
+      if(['chase','vericom','metro','summit','oakridge','marketbasket','hearthside'].includes(siteFor(s).runtime?.kind)){s.now=to;return{now:to,executed:[]};}
       if (medical(s)) s.now = to;
       const executed = ccu(s) ? runCharlotte(s,from,to,charlotteHelpers) : siteFor(s).runtime?.kind==='wipp' ? this.wippRun(s,from,to) : medical(s) ? [] : cusi(s) ? runCusiJobs(s,from,to,{site:siteFor(s),available:inv=>available(s,inv),event:(type,data)=>event(s,type,data),send:(recipient,subject,text)=>send(s,recipient,subject,text)}) : starnik(s) ? [...runStarnikScheduled(s,from,to,starnikHelpers(s)),...runStarnikAutoPay(s,from,to,{available:inv=>available(s,inv),policy:siteFor(s).documented_policy,brand:starnikBrand(siteFor(s)),safeMethod,event:(type,data)=>event(s,type,data),send:(recipient,subject,text)=>send(s,recipient,subject,text)})] : paymentus(s) ? runPaymentusJobs(s,from,to,{available:inv=>available(s,inv),policy:siteFor(s).construction_payment_policy,safeMethod,event:(type,data)=>event(s,type,data),send:(recipient,subject,text)=>send(s,recipient,subject,text)}) : personaPay(s) ? runDentalPlans(s,from,to,{available:inv=>available(s,inv),post:(p,lines,amount)=>this.dentalPlanPost(s,p,lines,amount),event:(type,data)=>event(s,type,data)}) : runScheduler(s, from, to, { available: inv => available(s, inv), fee: (kind, amount) => runtimeFee(s, kind, amount), event: (type, data) => event(s, type, data), send: (recipient, subject, text) => send(s, recipient, subject, text) });
       return { now: s.now, executed };
@@ -1356,6 +1442,13 @@ export class World {
     if(ccu(state))return evaluateCharlotte(state,currentTask,{confirmation,scheduledDate,statementFilename},charlotteHelpers);
     if(siteFor(state).runtime?.kind==='wipp')return this.wippEvaluate(state,currentTask,{confirmation,billingDate,scheduledDate,remainingBalanceCents});
     if(siteFor(state).runtime?.kind==='tuscaloosa')return this.tusEvaluate(id,{confirmation,scheduledDate,statementFilename});
+    if(siteFor(state).runtime?.kind==='chase')return this.chaseEvaluate(id,{confirmation,scheduledDate,statementFilename,remainingBalanceCents});
+    if(siteFor(state).runtime?.kind==='vericom')return this.vericomEvaluate(id,{confirmation});
+    if(siteFor(state).runtime?.kind==='metro')return this.metroEvaluate(id,{confirmation,statementFilename,remainingBalanceCents});
+    if(siteFor(state).runtime?.kind==='summit')return this.summitEvaluate(id,{confirmation,scheduledDate,statementFilename});
+    if(siteFor(state).runtime?.kind==='oakridge')return this.oakridgeEvaluate(id,{confirmation});
+    if(siteFor(state).runtime?.kind==='marketbasket')return this.mbEvaluate(id,{confirmation});
+    if(siteFor(state).runtime?.kind==='hearthside')return this.hsEvaluate(id,{statementFilename});
     if(starnik(state)){
       {const checks=gradeStarnikTenant(state,currentTask,{confirmation,scheduledDate},starnikHelpers(state));if(checks)return{taskId:currentTask.id,episodeId:id,success:Object.values(checks).every(Boolean),checks,evidenceCohort:currentTask.evidence_cohort};}
       if(currentTask.goal.type==='starnik_statement'){
@@ -1698,3 +1791,11 @@ export class World {
 }
 installWipp(World,{need,event,send,secret,hash,credential,matches,Fault,siteFor,taskFor});
 installTuscaloosa(World,{need,authorized,account,event,secret,hash,credential,matches,siteFor,taskFor});
+const v2Helpers={need,authorized,account,event,secret,hash,credential,matches,siteFor,taskFor,send,sendSms};
+installChase(World,v2Helpers);
+installVericom(World,v2Helpers);
+installMetro(World,v2Helpers);
+installSummit(World,v2Helpers);
+installOakridge(World,v2Helpers);
+installMarketBasket(World,v2Helpers);
+installHearthside(World,v2Helpers);

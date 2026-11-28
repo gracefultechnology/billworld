@@ -15,13 +15,22 @@ const read=path=>JSON.parse(readFileSync(path,'utf8'));
 /** Split ids use underscores, which dataset hubs accept as split names. */
 export const CORE_SPLIT='billpay_core_10';
 export const BILLPAY_CORE=['task_m1','task_m3','task_m4','task_m5','task_m6','task_m8','task_m11','task_m12','task_md1','task_bat4'];
+export const SENIOR_PORTALS_SPLIT='senior_portals';
+export const SENIOR_PORTALS=[
+  'task_chs1','task_chs2','task_chs3','task_chs4','task_chs5','task_chs6','task_chs7','task_chs8',
+  'task_vcm1','task_vcm2','task_vcm3','task_vcm4',
+  'task_mgu1','task_mgu2','task_mgu3','task_mgu4',
+  'task_shp1','task_shp2','task_shp3','task_shp4',
+  'task_oct1','task_oct2',
+  'task_mbs1','task_mbs2',
+  'task_hsf1','task_hsf2',
+];
 
 /** The held-out split: released tasks that agents, prompts and harnesses are never tuned or iterated on. It is
  * frozen here, like the core split, so a new release never moves a task into or out of it silently. It was picked by
  * selectHeldOut() below from the released tasks of this export, and build() checks that it still is that pick. */
 export const HELD_OUT_SPLIT='held_out';
-export const HELD_OUT=['task_m2','task_m9','task_h12','task_h18','task_md2','task_md4','task_inf1','task_inf4','task_inf10','task_inf14','task_inf16','task_onswc2','task_onswc6','task_onswc9','task_onswc13','task_onswc16','task_bat3','task_bat6',
-  'task_bat9','task_bat12','task_bat17','task_ccu2','task_ccu6','task_ccu10','task_ccu11','task_gmg5','task_gmg9','task_gmg12','task_gmg15','task_gmg16','task_tus1','task_tus4','task_lw1','task_lw3','task_lw6'];
+export const HELD_OUT=['task_m2','task_m9','task_h12','task_h18','task_md3','task_md6','task_inf1','task_inf4','task_inf5','task_inf14','task_inf16','task_onswc2','task_onswc3','task_onswc4','task_onswc6','task_onswc9','task_onswc16','task_bat7','task_bat9','task_bat12','task_bat13','task_bat17','task_bat18','task_ccu4','task_ccu11','task_ccu12','task_ccu13','task_gmg9','task_gmg12','task_gmg14','task_gmg15','task_gmg16','task_tus3','task_tus5','task_lw1','task_lw3','task_lw6','task_chs6','task_chs7','task_vcm1','task_mgu2','task_shp1'];
 export const HELD_OUT_SALT='billworld-held-out-v1';
 
 /** The held-out pick, deterministic from the public rows alone. Candidates are the released tasks outside the core split.
@@ -60,16 +69,25 @@ const OUTCOME_BY_TYPE={
   account_registration:[],autopay:[],bank_draft_submission:['confirmation'],
   ccu_autopay:[],ccu_history:['confirmation'],ccu_paperless:[],ccu_quickpay:['confirmation'],ccu_recovery:[],ccu_registration_payment:['confirmation'],
   ccu_schedule:['scheduledDate'],ccu_scheduled_cancel:[],ccu_scheduled_update:['scheduledDate'],ccu_signed_payment:['confirmation'],ccu_statement:['statementFilename'],
+  chase_autopay:[],chase_duplicate_guard:['confirmation','remainingBalanceCents'],chase_login:[],chase_payment:['confirmation'],chase_schedule:['confirmation','scheduledDate'],chase_statement:['statementFilename','remainingBalanceCents'],
   cusi_payment:['confirmation'],cusi_portal_autopay:[],cusi_portal_echeck:['confirmation'],cusi_portal_manage_drafts:[],cusi_portal_preferences:[],
   cusi_portal_schedule:['scheduledDate'],cusi_registration:[],
-  deposit_payment:['confirmation'],dental_plan_enrollment:['confirmation'],email_login:[],password_recovery:[],personapay_payment:['confirmation'],
+  deposit_payment:['confirmation'],dental_plan_enrollment:['confirmation'],email_login:[],
+  hearthside_photo_dm:['statementFilename'],hearthside_safe_dm:[],
+  marketbasket_order:['confirmation'],
+  metro_guest_pay:['confirmation'],metro_login:[],metro_signed_pdf_pay:['confirmation','statementFilename'],metro_statement:['statementFilename','remainingBalanceCents'],
+  oakridge_tax_pay:['confirmation'],
+  password_recovery:[],personapay_payment:['confirmation'],
   paymentus_autopay:[],paymentus_multi:['confirmation'],paymentus_password:[],paymentus_payment:['confirmation'],paymentus_preferences:[],paymentus_profile:[],
   paymentus_registration:[],paymentus_schedule:['confirmation'],paymentus_schedule_cancel:[],paymentus_schedule_edit:[],paymentus_statement:['statementFilename'],paymentus_wallet:[],
   starnik_ach:[],starnik_autopay:[],starnik_ebill:[],starnik_guest_payment:[],starnik_history:['postedBalanceCents','pendingPaymentCents','remainingBalanceCents'],
   starnik_linked_account:[],starnik_login:[],starnik_mailing_address:[],starnik_recovery:[],starnik_registration:[],starnik_signed_payment:[],
   starnik_statement:['statementFilename'],starnik_tenant_autopay:[],starnik_wallet:[],
+  summit_appointment:['confirmation','scheduledDate'],summit_copay_pay:['confirmation'],summit_message_reminder:[],summit_upload_avs:['statementFilename'],
   tus_autopay:[],tus_ebill:[],tus_payment:['confirmation'],tus_recovery:[],tus_registration:[],tus_schedule:['scheduledDate'],tus_statement:['statementFilename'],
-  username_login:[],wallet_update:[],
+  username_login:[],
+  vericom_login:[],vericom_payment:['confirmation'],vericom_plan:[],
+  wallet_update:[],
   wipp_autopay_cancel:[],wipp_autopay_change:[],wipp_autopay_enroll:[],wipp_payment:['confirmation'],wipp_recovery:[],wipp_registration:[],
   wipp_schedule:['scheduledDate'],wipp_statement:['billingDate','remainingBalanceCents'],
 };
@@ -115,7 +133,7 @@ export function build(){
     if(!Number.isInteger(task.budget?.seconds)||!Number.isInteger(task.budget?.actions))throw Error(`Missing budget for ${referenceId}`);
     return {reference_id:referenceId,task_id:task.id,version:task.version,site_id:siteId,site_name:site.name,portal_family:site.portal_family,
       category:category(task.id),prompt:task.prompt,budget_seconds:task.budget.seconds,budget_actions:task.budget.actions,outcome_fields:outcomeFields(task.goal),evidence_cohort:task.evidence_cohort,
-      splits:['released',...(BILLPAY_CORE.includes(referenceId)?[CORE_SPLIT]:[]),...(HELD_OUT.includes(referenceId)?[HELD_OUT_SPLIT]:[])]};
+      splits:['released',...(BILLPAY_CORE.includes(referenceId)?[CORE_SPLIT]:[]),...(HELD_OUT.includes(referenceId)?[HELD_OUT_SPLIT]:[]),...(SENIOR_PORTALS.includes(referenceId)?[SENIOR_PORTALS_SPLIT]:[])]};
   }); // The evaluator's order: a task's seed is its position in it, starting at 1.
   const core=tasks.filter(task=>task.splits.includes(CORE_SPLIT));
   if(core.length!==BILLPAY_CORE.length||new Set(core.map(task=>task.site_id)).size!==BILLPAY_CORE.length||core.some(task=>task.category!=='payment'))
@@ -130,7 +148,7 @@ export function build(){
     return {site_id:id,site_name:site.name,portal_family:site.portal_family,implementation_status:site.implementation_status,revision:site.revision,
       released_tasks:tasks.filter(task=>task.site_id===id).length,fidelity_limits:site.fidelity_limits??[]};
   });
-  const splits={released:tasks.map(task=>task.reference_id),[CORE_SPLIT]:BILLPAY_CORE,[HELD_OUT_SPLIT]:HELD_OUT};
+  const splits={released:tasks.map(task=>task.reference_id),[CORE_SPLIT]:BILLPAY_CORE,[HELD_OUT_SPLIT]:HELD_OUT,[SENIOR_PORTALS_SPLIT]:SENIOR_PORTALS};
   return {tasks,sites:siteRows,splits};
 }
 
@@ -139,6 +157,7 @@ export const files=({tasks,sites,splits})=>({
   'data/sites.jsonl':sites.map(row=>JSON.stringify(row)).join('\n')+'\n',
   [`data/${CORE_SPLIT}.jsonl`]:tasks.filter(row=>row.splits.includes(CORE_SPLIT)).map(row=>JSON.stringify(row)).join('\n')+'\n',
   [`data/${HELD_OUT_SPLIT}.jsonl`]:tasks.filter(row=>row.splits.includes(HELD_OUT_SPLIT)).map(row=>JSON.stringify(row)).join('\n')+'\n',
+  [`data/${SENIOR_PORTALS_SPLIT}.jsonl`]:tasks.filter(row=>row.splits.includes(SENIOR_PORTALS_SPLIT)).map(row=>JSON.stringify(row)).join('\n')+'\n',
   'data/splits.json':JSON.stringify(splits,null,2)+'\n',
 });
 

@@ -109,10 +109,10 @@ test('the runner and scorer take the held-out split',async()=>{
     const report=score(results,undefined,{commitTasks:()=>null});
     assert.deepEqual(report.errors,[]);
     assert.deepEqual(Object.keys(report.splits),['held_out']);
-    assert.deepEqual([report.splits.held_out.passed,report.splits.held_out.total,report.splits.held_out.missing],[0,35,34]);
+    assert.deepEqual([report.splits.held_out.passed,report.splits.held_out.total,report.splits.held_out.missing],[0,42,41]);
   }finally{rmSync(dir,{recursive:true,force:true});}
   // A core task is not in the held-out split, and a released run is scored on both.
   assert.match(score({...results([trial('task_m1','juneau-pay-current-no-fee-v1',1,true)]),split:'held_out'},undefined,{commitTasks:()=>null}).errors[0],/not in split held_out/);
   const all=score({...results([trial('task_m1','juneau-pay-current-no-fee-v1',1,true)]),split:'released'},undefined,{commitTasks:()=>null});
-  assert.deepEqual(Object.keys(all.splits),['released','billpay_core_10','held_out']);
+  assert.deepEqual(Object.keys(all.splits),['released','billpay_core_10','held_out','senior_portals']);
 });

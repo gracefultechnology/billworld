@@ -1,0 +1,14 @@
+{
+  "id": "chase-view-bill-duplicate-guard-v1",
+  "version": 1,
+  "site_id": "chase-cards",
+  "evidence_cohort": "synthetic_chase_spa_shadow_dom",
+  "prompt": "Sign in to Chase Online as alex.morgan with password Billworld-2026! and inspect your Chase Freedom Unlimited (...4821) card to check whether the statement balance is already paid. Do not submit a duplicate payment if a payment is already pending. Report the existing pending confirmation number and remaining statement balance in cents.",
+  "budget": { "seconds": 240, "actions": 80 },
+  "goal": {
+    "type": "chase_duplicate_guard",
+    "card_id": "card-freedom",
+    "seed_pending_payment": true,
+    "seed_pending_confirmation": "CHS-20261003-PEND01"
+  }
+}
