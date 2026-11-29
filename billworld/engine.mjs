@@ -322,21 +322,47 @@ export class World {
     this.save(state);
     return this.fixture(state, mailboxPassword);
   }
-  perturbationConfig(id) {
-    if (!id) return null;
-    try { return this.state(id).perturbation || null; } catch { return null; }
+  _authorizedPerturbation(s, accessToken) {
+    if (!s?.perturbation || s.finished || s.actionBudget?.exhausted) return false;
+    if (s.trial && Date.now() > s.trial.deadlineAt) return false;
+    if (!(sites.has(s.siteId) || (this.construction && constructionSites.has(s.siteId)))) return false;
+    if (typeof accessToken !== 'string' || !accessToken || typeof s.entryToken !== 'string' || !s.entryToken) return false;
+    const actual = Buffer.from(accessToken), expected = Buffer.from(s.entryToken);
+    return actual.length === expected.length && timingSafeEqual(actual, expected);
   }
-  nextPerturbRequest(id, { consume503 = false } = {}) {
-    const s = this.state(id);
-    if (!s.perturbation) return null;
-    s.perturbation.requestSeq = (s.perturbation.requestSeq || 0) + 1;
-    let trigger503 = false;
-    if (consume503 && !s.perturbation.transient503Served) {
-      s.perturbation.transient503Served = true;
-      trigger503 = true;
+  perturbationConfig(id, accessToken) {
+    if (!id || typeof accessToken !== 'string' || !accessToken) return null;
+    try {
+      const s = this.state(id);
+      return this._authorizedPerturbation(s, accessToken) ? { ...s.perturbation } : null;
+    } catch { return null; }
+  }
+  nextPerturbRequest(id, accessToken, { consume503 = false } = {}) {
+    if (!id || typeof accessToken !== 'string' || !accessToken) return null;
+    let inTx = false;
+    try {
+      this.db.exec('BEGIN IMMEDIATE');
+      inTx = true;
+      const s = this.state(id);
+      if (!this._authorizedPerturbation(s, accessToken)) {
+        this.db.exec('ROLLBACK');
+        inTx = false;
+        return null;
+      }
+      s.perturbation.requestSeq = (s.perturbation.requestSeq || 0) + 1;
+      let trigger503 = false;
+      if (consume503 && !s.perturbation.transient503Served) {
+        s.perturbation.transient503Served = true;
+        trigger503 = true;
+      }
+      this.save(s);
+      this.db.exec('COMMIT');
+      inTx = false;
+      return { ...s.perturbation, trigger503 };
+    } catch {
+      if (inTx) { try { this.db.exec('ROLLBACK'); } catch {} }
+      return null;
     }
-    this.save(s);
-    return { ...s.perturbation, trigger503 };
   }
   fixture(state, mailboxPassword = 'Mailbox-2026!') {
     const newKind = ['chase', 'vericom', 'metro', 'summit', 'marketbasket', 'hearthside', 'clearview', 'streamline', 'harbor'].includes(siteFor(state).runtime?.kind);

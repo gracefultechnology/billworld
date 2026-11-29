@@ -221,7 +221,7 @@ test('Chase SPA + Open Shadow DOM end-to-end Chromium flow over HTTPS + password
     const { certificate } = await readHttps(host.deviceTrust.billingOrigin + '/health', ca);
     const spki = createHash('sha256').update(certificate.publicKey.export({ type: 'spki', format: 'der' })).digest('base64');
 
-    browser = await puppeteer.launch({ headless: true, args: [`--ignore-certificate-errors-spki-list=${spki}`] });
+    browser = await puppeteer.launch({ headless: 'shell', args: [`--ignore-certificate-errors-spki-list=${spki}`] });
     const page = await browser.newPage();
     const pageErrors = [];
     page.on('pageerror', e => pageErrors.push(e.message));
@@ -288,7 +288,7 @@ test('Chase SPA + Open Shadow DOM end-to-end Chromium flow over HTTPS + password
     const pwCa = await readFile(setup.deviceTrust.caPath);
     const pwHealth = await readHttps(setup.login.origin + '/health', pwCa);
     const pwSpki = createHash('sha256').update(pwHealth.certificate.publicKey.export({ type: 'spki', format: 'der' })).digest('base64');
-    browser = await puppeteer.launch({ headless: true, args: [`--ignore-certificate-errors-spki-list=${pwSpki}`] });
+    browser = await puppeteer.launch({ headless: 'shell', args: [`--ignore-certificate-errors-spki-list=${pwSpki}`] });
     const pwPage = await browser.newPage();
     await pwPage.goto(setup.entryUrl, { waitUntil: 'networkidle0' });
     assert.equal((await pwHost.grade()).grade.success, false);

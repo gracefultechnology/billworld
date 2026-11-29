@@ -32,7 +32,7 @@ async function launchForOrigin(origin, caPath) {
   const ca = await readFile(caPath);
   const { certificate } = await readHttps(origin + '/health', ca);
   const spki = createHash('sha256').update(certificate.publicKey.export({ type: 'spki', format: 'der' })).digest('base64');
-  return puppeteer.launch({ headless: true, timeout: 60000, args: [`--ignore-certificate-errors-spki-list=${spki}`] });
+  return puppeteer.launch({ headless: 'shell', timeout: 60000, args: [`--ignore-certificate-errors-spki-list=${spki}`] });
 }
 
 test('Zero data-grace-* or data-testid cheat hooks exist in the 4 new portals', () => {
@@ -59,8 +59,10 @@ test('All 4 Round 2 portals boot over HTTP and HTTPS across all 10 tasks and fai
       const enter = await fetch(`${sim.baseUrl}/enter/${f.episodeId}/${f.entryToken}`, { redirect: 'manual' });
       assert.equal(enter.status, 302, `HTTP /enter failed for ${t.site_id}/${t.id}`);
       const cookieHeader = enter.headers.getSetCookie().map(c => c.split(';')[0]).join('; ');
+      await enter.text();
       const pageRes = await fetch(`${sim.baseUrl}${enter.headers.get('location')}`, { headers: { Cookie: cookieHeader } });
       assert.equal(pageRes.status, 200, `HTTP page failed for ${t.site_id}/${t.id}`);
+      await pageRes.text();
       assert.equal(sim.world.evaluate(f.episodeId, {}).success, false, `no-op must fail ${t.id}`);
     }
     for (const siteId of ROUND2_PORTALS) {

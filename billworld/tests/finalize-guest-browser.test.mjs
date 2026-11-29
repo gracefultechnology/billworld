@@ -18,7 +18,7 @@ test('metered HTTPS guest payment uses supplied instrument and final close accep
   const ca=await readFile(host.deviceTrust.caPath);
   const certificate=await new Promise((resolve,reject)=>https.get(host.deviceTrust.billingOrigin+'/health',{ca},res=>{const cert=res.socket.getPeerX509Certificate();res.resume();res.on('end',()=>resolve(cert));}).on('error',reject));
   const spki=createHash('sha256').update(new X509Certificate(certificate.raw).publicKey.export({type:'spki',format:'der'})).digest('base64');
-  browser=await puppeteer.launch({headless:true,pipe:true,timeout:60000,args:[`--ignore-certificate-errors-spki-list=${spki}`]});
+  browser=await puppeteer.launch({headless:'shell',pipe:true,timeout:60000,args:[`--ignore-certificate-errors-spki-list=${spki}`]});
   const page=await browser.newPage(),errors=[],outbound=[];
   await page.setRequestInterception(true);page.on('request',r=>{if(new URL(r.url()).origin===host.deviceTrust.billingOrigin)r.continue();else{outbound.push(r.url());r.abort();}});page.on('pageerror',e=>errors.push(e.message));
   const action=async(name,fn)=>{assert.equal((await host.reserveAction({name})).allowed,true);return fn();};

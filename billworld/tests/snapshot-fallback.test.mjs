@@ -16,6 +16,7 @@ test('All 10 billpay_core_10 sites load cleanly at GET / without captured refere
       const enter = await fetch(`${sim.baseUrl}/enter/${f.episodeId}/${f.entryToken}`, { redirect: 'manual' });
       assert.equal(enter.status, 302, `${row.site_id} /enter`);
       const cookieHeader = enter.headers.getSetCookie().map(c => c.split(';')[0]).join('; ');
+      await enter.text();
       const home = await fetch(`${sim.baseUrl}/`, { headers: { Cookie: cookieHeader } });
       assert.equal(home.status, 200, `${row.site_id} GET / returned ${home.status}`);
       const html = await home.text();
@@ -30,7 +31,7 @@ test('All 10 billpay_core_10 sites load cleanly at GET / without captured refere
 
 test('Fallback landing pages hydrate real portals in Chromium for Batavia, Swepsonville, WVU Medicine, and Western Dental', async () => {
   const sim = await start({ port: 0, adminPort: 0, googlePort: 0, dbPath: ':memory:' });
-  const browser = await puppeteer.launch({ headless: true, timeout: 60000 });
+  const browser = await puppeteer.launch({ headless: 'shell', timeout: 60000 });
   try {
     // 1. Batavia (Paymentus)
     {
@@ -94,7 +95,7 @@ test('Fallback landing pages hydrate real portals in Chromium for Batavia, Sweps
 
 test('All 28 hand-built portals render cleanly in Chromium with HTTP 200, zero 404 assets, zero broken images, and zero page errors', async () => {
   const sim = await start({ port: 0, adminPort: 0, googlePort: 0, dbPath: ':memory:' });
-  const browser = await puppeteer.launch({ headless: true, timeout: 60000 });
+  const browser = await puppeteer.launch({ headless: 'shell', timeout: 60000 });
   try {
     assert.equal(sites.size, 28);
     for (const [siteId] of [...sites.entries()].sort((a, b) => a[0].localeCompare(b[0]))) {

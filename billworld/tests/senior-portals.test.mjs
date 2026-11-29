@@ -33,7 +33,7 @@ async function launchForOrigin(origin, caPath) {
   const ca = await readFile(caPath);
   const { certificate } = await readHttps(origin + '/health', ca);
   const spki = createHash('sha256').update(certificate.publicKey.export({ type: 'spki', format: 'der' })).digest('base64');
-  return puppeteer.launch({ headless: true, args: [`--ignore-certificate-errors-spki-list=${spki}`] });
+  return puppeteer.launch({ headless: 'shell', args: [`--ignore-certificate-errors-spki-list=${spki}`] });
 }
 
 test('All 6 new senior portals boot over HTTP and HTTPS and fail no-action across all 18 tasks', async () => {

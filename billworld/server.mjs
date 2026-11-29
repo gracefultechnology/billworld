@@ -153,13 +153,18 @@ export async function start({ port = 3100, adminPort = 3101, googlePort = 0, dbP
         throw new Fault('Connector operation not found', 404);
       }
       const c = parseCookies(req);
-      const perturbCfg = c.bw_episode ? world.perturbationConfig(c.bw_episode) : null;
+      const perturbCfg = c.bw_episode ? world.perturbationConfig(c.bw_episode, c.bw_access) : null;
       if (perturbCfg) {
         const isStaticAsset = /\.(js|css|svg|png|jpg|jpeg|gif|webp|woff2|ico|pdf)$/i.test(url.pathname);
         const want503Page = perturbCfg.transient503 === 'page' && req.method === 'GET' && !url.pathname.startsWith('/api/') && !isStaticAsset;
         const want503Api = perturbCfg.transient503 === 'api' && req.method === 'GET' && url.pathname.startsWith('/api/');
-        const pState = world.nextPerturbRequest(c.bw_episode, { consume503: want503Page || want503Api });
-        if (pState && pState.jitterMs > 0 && !isStaticAsset) {
+        const wantDom = perturbCfg.domEnabled && req.method === 'GET' && !url.pathname.startsWith('/api/') && !isStaticAsset;
+        const wantJitter = perturbCfg.jitterMs > 0 && !isStaticAsset;
+        const needStateAdvance = wantJitter || ((want503Page || want503Api) && !perturbCfg.transient503Served);
+        const pState = needStateAdvance
+          ? world.nextPerturbRequest(c.bw_episode, c.bw_access, { consume503: want503Page || want503Api })
+          : (wantDom ? perturbCfg : null);
+        if (pState && wantJitter) {
           await new Promise(resolve => setTimeout(resolve, computeJitterDelay(pState, url.pathname)));
         }
         if (pState?.trigger503) {
@@ -170,12 +175,14 @@ export async function start({ port = 3100, adminPort = 3101, googlePort = 0, dbP
           res.writeHead(503, { 'Content-Type': 'text/html; charset=utf-8', 'Retry-After': '1', 'Cache-Control': 'no-store' });
           return res.end(transient503Html(url.pathname));
         }
-        if (pState?.domEnabled && req.method === 'GET' && !url.pathname.startsWith('/api/') && !isStaticAsset) {
+        if (pState?.domEnabled && wantDom) {
           const origWriteHead = res.writeHead.bind(res);
           const origEnd = res.end.bind(res);
+          let writeHeadCalled = false;
           let capturedStatus = 200;
           let capturedHeaders = null;
           res.writeHead = (status, headers) => {
+            writeHeadCalled = true;
             capturedStatus = status;
             capturedHeaders = headers || null;
             return res;
@@ -188,15 +195,15 @@ export async function start({ port = 3100, adminPort = 3101, googlePort = 0, dbP
             if (capturedStatus === 200 && ct.includes('text/html') && chunk !== undefined && chunk !== null) {
               const raw = Buffer.isBuffer(chunk) ? chunk.toString('utf8') : String(chunk);
               const perturbed = perturbHtml(raw, pState, url.pathname);
-              if (capturedHeaders) {
-                const nextHeaders = { ...capturedHeaders };
+              if (writeHeadCalled) {
+                const nextHeaders = capturedHeaders ? { ...capturedHeaders } : {};
                 delete nextHeaders['Content-Length'];
                 delete nextHeaders['content-length'];
                 origWriteHead(capturedStatus, nextHeaders);
               }
               return origEnd(perturbed, 'utf8', typeof encoding === 'function' ? encoding : cb);
             }
-            if (capturedHeaders) origWriteHead(capturedStatus, capturedHeaders);
+            if (writeHeadCalled) origWriteHead(capturedStatus, capturedHeaders || undefined);
             return origEnd(chunk, encoding, cb);
           };
         }
@@ -600,7 +607,7 @@ export async function start({ port = 3100, adminPort = 3101, googlePort = 0, dbP
   google.issuer = `${scheme}://localhost:${googleServer.address().port}`;
   return { world, google, publicServer, adminServer, googleServer, adminToken, googleUrl: google.issuer,
     baseUrl: `${scheme}://127.0.0.1:${publicServer.address().port}`, adminUrl: `http://127.0.0.1:${adminServer.address().port}`,
-    close: async () => { clearInterval(deadlineMonitor); world.sealActiveTrials('environment_error'); await Promise.all([new Promise(r => publicServer.close(r)), new Promise(r => adminServer.close(r)), new Promise(r => googleServer.close(r))]); world.close(); } };
+    close: async () => { clearInterval(deadlineMonitor); world.sealActiveTrials('environment_error'); await Promise.all([publicServer, adminServer, googleServer].map(s => new Promise(r => { s.close(r); s.closeAllConnections?.(); }))); world.close(); } };
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

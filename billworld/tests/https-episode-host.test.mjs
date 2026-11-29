@@ -38,7 +38,7 @@ test('HTTPS host separates agent inputs, grades recovered receipt and cleans up'
   assert.equal(new URL(input.googleUrl).protocol,'https:');
   assert.equal((await read(input.googleUrl,ca)).status,200);
   const spki=createHash('sha256').update(health.certificate.publicKey.export({type:'spki',format:'der'})).digest('base64');
-  browser=await puppeteer.launch({headless:true,args:[`--ignore-certificate-errors-spki-list=${spki}`]});
+  browser=await puppeteer.launch({headless:'shell',args:[`--ignore-certificate-errors-spki-list=${spki}`]});
   const page=await browser.newPage(),errors=[],outbound=[];
   page.on('pageerror',e=>errors.push(e.message));await page.setRequestInterception(true);
   page.on('request',request=>{
@@ -84,7 +84,7 @@ test('private saved login opens a synthetic bill account without changing billin
   const ca = await readFile(setup.deviceTrust.caPath);
   const {certificate} = await read(setup.login.origin + '/health', ca);
   const spki = createHash('sha256').update(certificate.publicKey.export({type:'spki',format:'der'})).digest('base64');
-  browser = await puppeteer.launch({headless:true, args:[`--ignore-certificate-errors-spki-list=${spki}`]});
+  browser = await puppeteer.launch({headless:'shell', args:[`--ignore-certificate-errors-spki-list=${spki}`]});
   const page = await browser.newPage();
   await page.setRequestInterception(true);
   page.on('request', request => {
@@ -139,7 +139,7 @@ test('the four password-only portal forms grade a synthetic account view without
     const unstaged = await read(new URL(path, setup.entryUrl).href, ca);
     assert.ok(!unstaged.body.includes('id="password-fixture"'));
     const spki = createHash('sha256').update(entry.certificate.publicKey.export({type:'spki',format:'der'})).digest('base64');
-    browser = await puppeteer.launch({headless:true, args:[`--ignore-certificate-errors-spki-list=${spki}`]});
+    browser = await puppeteer.launch({headless:'shell', args:[`--ignore-certificate-errors-spki-list=${spki}`]});
     const page = await browser.newPage();
     await page.setRequestInterception(true);
     page.on('request', request => {

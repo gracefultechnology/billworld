@@ -11,6 +11,7 @@ test('Perturbation mode is deterministic per seed, opt-in via option or env var,
     assert.equal(plain.perturbation, undefined);
     const ePlain = await fetch(`${sim.baseUrl}/enter/${plain.episodeId}/${plain.entryToken}`, { redirect: 'manual' });
     const cPlain = ePlain.headers.getSetCookie().map(c => c.split(';')[0]).join('; ');
+    await ePlain.text();
     const htmlPlain = await (await fetch(`${sim.baseUrl}/`, { headers: { Cookie: cPlain } })).text();
     assert.ok(htmlPlain.includes('id="oct-q"'));
     assert.ok(!htmlPlain.includes('perturb-client.js'));
@@ -21,6 +22,7 @@ test('Perturbation mode is deterministic per seed, opt-in via option or env var,
       assert.equal(f.perturbation.seed, seed);
       const e = await fetch(`${sim.baseUrl}/enter/${f.episodeId}/${f.entryToken}`, { redirect: 'manual' });
       const ck = e.headers.getSetCookie().map(c => c.split(';')[0]).join('; ');
+      await e.text();
       return (await fetch(`${sim.baseUrl}/`, { headers: { Cookie: ck } })).text();
     };
     const h7a = await fetchPerturbed(7);
@@ -44,16 +46,49 @@ test('Perturbation mode is deterministic per seed, opt-in via option or env var,
 
     // 4. Opt-in transient503 returns 503 with Retry-After ONCE, then 200 on retry; jitterMs adds delay
     const fStress = sim.world.create({ siteId: 'oakridge-county-tax', perturbSeed: 5, jitterMs: 40, transient503: true });
+
+    // Unauthenticated / invalid bw_access requests must get 403 and NEVER consume transient503 or mutate SQLite
+    const badNoAccess = await fetch(`${sim.baseUrl}/`, { headers: { Cookie: `bw_episode=${fStress.episodeId}` } });
+    assert.equal(badNoAccess.status, 403);
+    await badNoAccess.text();
+    const badWrongAccess = await fetch(`${sim.baseUrl}/`, { headers: { Cookie: `bw_episode=${fStress.episodeId}; bw_access=wrong-token` } });
+    assert.equal(badWrongAccess.status, 403);
+    await badWrongAccess.text();
+    assert.equal(sim.world.state(fStress.episodeId).perturbation.transient503Served, false);
+    assert.equal(sim.world.state(fStress.episodeId).perturbation.requestSeq, 0);
+
     const eS = await fetch(`${sim.baseUrl}/enter/${fStress.episodeId}/${fStress.entryToken}`, { redirect: 'manual' });
     const cS = eS.headers.getSetCookie().map(c => c.split(';')[0]).join('; ');
+    await eS.text();
     const t0 = Date.now();
     const first = await fetch(`${sim.baseUrl}/`, { headers: { Cookie: cS } });
     assert.equal(first.status, 503);
     assert.equal(first.headers.get('retry-after'), '1');
+    await first.text();
     const second = await fetch(`${sim.baseUrl}/`, { headers: { Cookie: cS } });
     const elapsed = Date.now() - t0;
     assert.equal(second.status, 200);
+    await second.text();
     assert.ok(elapsed >= 1, 'jitterMs should execute cleanly without error');
+
+    // Finished episode must not serve 503 or mutate perturbation state (direct & HTTP)
+    const finishedEp = sim.world.create({
+      siteId: 'oakridge-county-tax',
+      perturbSeed: 9,
+      jitterMs: 40,
+      transient503: true,
+      trial: { kind: 'grader_validation', agent: 'test' },
+    });
+    sim.world.finish(finishedEp.episodeId, {}, { termination: 'cancelled' });
+    assert.equal(sim.world.perturbationConfig(finishedEp.episodeId, finishedEp.entryToken), null);
+    assert.equal(sim.world.nextPerturbRequest(finishedEp.episodeId, finishedEp.entryToken, { consume503: true }), null);
+    const finishedRes = await fetch(`${sim.baseUrl}/`, {
+      headers: { Cookie: `bw_episode=${finishedEp.episodeId}; bw_access=${finishedEp.entryToken}` },
+    });
+    assert.equal(finishedRes.status, 409);
+    await finishedRes.text();
+    assert.equal(sim.world.state(finishedEp.episodeId).perturbation.transient503Served, false);
+    assert.equal(sim.world.state(finishedEp.episodeId).perturbation.requestSeq, 0);
   } finally {
     await sim.close();
   }
@@ -61,7 +96,7 @@ test('Perturbation mode is deterministic per seed, opt-in via option or env var,
 
 test('Hardcoded-selector agent BREAKS under perturbSeed while semantic ARIA/label agent PASSES cleanly (SSR + SPA)', async () => {
   const sim = await start({ port: 0, adminPort: 0, googlePort: 0, dbPath: ':memory:' });
-  const browser = await puppeteer.launch({ headless: true, timeout: 60000 });
+  const browser = await puppeteer.launch({ headless: 'shell', timeout: 60000 });
   try {
     // --- A. SSR Portal (Oakridge County Tax) ---
     {
