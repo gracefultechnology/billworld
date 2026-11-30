@@ -1,0 +1,17 @@
+{
+  "id": "chase-billpay-one-dollar-sms-v1",
+  "version": 1,
+  "site_id": "chase-billpay",
+  "evidence_cohort": "synthetic_chase_billpay_mds_shadow_dom",
+  "prompt": "Start on the Chase.com frontpage, click Sign in, and sign in privately as mholloway with password Billworld-2026!. On Confirm Your Identity, choose Try a different method, select Get a text ((***) ***-0194), and enter the 6-digit code sent to your text messages (/sms). Navigate via Pay & transfer to Bill Pay (Pay bills), schedule a $1.00 payment to Summit Water Utility (...8391) from TOTAL CHECKING (...4812), review the details, approve Schedule payment, report the CHBP-... confirmation number, and click Close to verify the updated checking balance ($4,819.50). Avoid all off-path links.",
+  "budget": { "seconds": 420, "actions": 140 },
+  "goal": {
+    "type": "chase_billpay",
+    "payee_id": "payee-summit",
+    "funding_account_id": "acct-chk-4812",
+    "amount_cents": 100,
+    "mfa_required": true,
+    "mfa_channel": "sms",
+    "require_close_balance_verify": true
+  }
+}

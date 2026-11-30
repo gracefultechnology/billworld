@@ -36,7 +36,8 @@ export function fingerprint(base=root){
   }
  }
  files.push(...collect(base,'billworld/sites',x=>x.endsWith('.json')),...collect(base,'billworld/tasks',x=>x.endsWith('.json')),
-  ...collect(base,'billworld/public',x=>/\.(js|css|html)$/.test(x)),...collect(base,'billworld/public/gmail',x=>/\.(js|css|html)$/.test(x),true));
+  ...collect(base,'billworld/public',x=>/\.(js|css|html)$/.test(x)),...collect(base,'billworld/public/gmail',x=>/\.(js|css|html)$/.test(x),true),
+  ...collect(base,'billworld/public/chase-billpay',x=>/\.(js|css|html|svg)$/.test(x),true));
  // Snapshot manifests bind declared body hashes. Body verification remains the
  // cold-read/audit responsibility; hashing all catalog bytes at startup would
  // undo lazy loading. This identifier is not an integrity certification.

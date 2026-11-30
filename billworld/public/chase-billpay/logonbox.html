@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sign in - chase.com</title>
+<link rel="stylesheet" href="/chase-billpay/chase-billpay.css">
+<script type="module" src="/chase-billpay/logonbox.js"></script>
+</head>
+<body class="chbp-logonbox-body">
+  <form id="logon-form" class="chbp-logon-form" novalidate>
+    <div id="logon-alert" class="chbp-logon-alert" role="alert" hidden></div>
+
+    <div class="chbp-lb-field" id="username-field-wrap">
+      <label for="userId-text-input-field" class="chbp-lb-label">Username</label>
+      <input
+        id="userId-text-input-field"
+        name="userId"
+        type="text"
+        class="chbp-lb-input"
+        autocomplete="username"
+        aria-describedby="username-error"
+        aria-invalid="false"
+        required
+      >
+      <div id="username-error" class="chbp-lb-error" role="alert" hidden>
+        <svg width="14" height="14" viewBox="0 0 32 32" fill="currentColor" aria-hidden="true">
+          <path d="M30.002 27.019 17.098 4.067a1 1 0 0 0-1.737-.009L2.135 27.01a1 1 0 0 0 .866 1.5H29.13a1 1 0 0 0 .871-1.49Zm-25.27-.509L16.228 6.578l11.174 19.932ZM15 13h2.5v7H15Zm0 9h2.5v2.5H15Z"/>
+        </svg>
+        <span>Enter your username.</span>
+      </div>
+    </div>
+
+    <div class="chbp-lb-field" id="password-field-wrap">
+      <label for="password-text-input-field" class="chbp-lb-label">Password</label>
+      <div class="chbp-lb-password-row">
+        <input
+          id="password-text-input-field"
+          name="password"
+          type="password"
+          class="chbp-lb-input"
+          autocomplete="current-password"
+          aria-describedby="password-error"
+          aria-invalid="false"
+          required
+        >
+        <button type="button" id="show-hide-password" class="chbp-lb-show-btn" aria-pressed="false">Show</button>
+      </div>
+      <div id="password-error" class="chbp-lb-error" role="alert" hidden>
+        <svg width="14" height="14" viewBox="0 0 32 32" fill="currentColor" aria-hidden="true">
+          <path d="M30.002 27.019 17.098 4.067a1 1 0 0 0-1.737-.009L2.135 27.01a1 1 0 0 0 .866 1.5H29.13a1 1 0 0 0 .871-1.49Zm-25.27-.509L16.228 6.578l11.174 19.932ZM15 13h2.5v7H15Zm0 9h2.5v2.5H15Z"/>
+        </svg>
+        <span>Enter your password.</span>
+      </div>
+    </div>
+
+    <div class="chbp-lb-field" id="token-field-wrap" hidden>
+      <label for="securityToken-input-field" class="chbp-lb-label">Token</label>
+      <input
+        id="securityToken-input-field"
+        name="tokenCode"
+        type="text"
+        inputmode="numeric"
+        maxlength="6"
+        class="chbp-lb-input"
+        placeholder="6-digit token code"
+      >
+    </div>
+
+    <div class="chbp-lb-checks">
+      <label class="chbp-lb-check">
+        <input type="checkbox" id="rememberMe" name="rememberMe">
+        <span>Remember username</span>
+      </label>
+      <label class="chbp-lb-check">
+        <input type="checkbox" id="useToken" name="useToken">
+        <span>Use token</span>
+      </label>
+    </div>
+
+    <button type="submit" id="signin-button" class="chbp-lb-submit">Sign in</button>
+
+    <div class="chbp-lb-or" aria-hidden="true"><span>Or</span></div>
+
+    <a id="passwordless-sign-in" class="chbp-lb-passwordless" href="/stub/passwordless-sign-in" target="_top">Passwordless sign in</a>
+
+    <div class="chbp-lb-links">
+      <a href="/stub/forgot-username-password" target="_top">
+        <span>Forgot username/password?</span>
+        <svg width="13" height="13" viewBox="0 0 32 32" fill="currentColor" aria-hidden="true"><path d="m11.097 29.63-2.482-2.467 10.989-11.059L8.556 5.039l2.477-2.473 13.511 13.532z"/></svg>
+      </a>
+      <a href="/stub/not-enrolled-sign-up" target="_top">
+        <span>Not enrolled? Sign up now.</span>
+        <svg width="13" height="13" viewBox="0 0 32 32" fill="currentColor" aria-hidden="true"><path d="m11.097 29.63-2.482-2.467 10.989-11.059L8.556 5.039l2.477-2.473 13.511 13.532z"/></svg>
+      </a>
+    </div>
+  </form>
+</body>
+</html>

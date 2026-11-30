@@ -15,6 +15,7 @@ import { charlotteRoute } from './charlotte-routes.mjs';
 import { wippApi, wippPage } from './wipp-server.mjs';
 import { tuscaloosaRoute } from './tuscaloosa-server.mjs';
 import { chaseRoute } from './chase-server.mjs';
+import { chaseBillPayRoute } from './chase-billpay-server.mjs';
 import { vericomRoute } from './vericom-server.mjs';
 import { metroRoute } from './metro-server.mjs';
 import { summitRoute } from './summit-server.mjs';
@@ -210,6 +211,7 @@ export async function start({ port = 3100, adminPort = 3101, googlePort = 0, dbP
       }
       if (req.method === 'GET' && url.pathname === '/api/sms') return json(res, world.smsInboxEpisode(c.bw_episode, c.bw_access));
       if (await chaseRoute({ req, res, url, c, world, json, body, cookie })) return;
+      if (await chaseBillPayRoute({ req, res, url, c, world, json, body, cookie })) return;
       if (await vericomRoute({ req, res, url, c, world, json, body, cookie })) return;
       if (await metroRoute({ req, res, url, c, world, json, body, cookie })) return;
       if (await summitRoute({ req, res, url, c, world, json, body, cookie })) return;

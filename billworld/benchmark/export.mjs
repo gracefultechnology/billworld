@@ -28,13 +28,14 @@ export const SENIOR_PORTALS=[
   'task_cmp1','task_cmp2',
   'task_slc1','task_slc2',
   'task_hsi1','task_hsi2',
+  'task_chbp1','task_chbp2','task_chbp3','task_chbp4',
 ];
 
 /** The held-out split: released tasks that agents, prompts and harnesses are never tuned or iterated on. It is
  * frozen here, like the core split, so a new release never moves a task into or out of it silently. It was picked by
  * selectHeldOut() below from the released tasks of this export, and build() checks that it still is that pick. */
 export const HELD_OUT_SPLIT='held_out';
-export const HELD_OUT=['task_m2','task_m9','task_h12','task_h18','task_md3','task_md6','task_inf1','task_inf4','task_inf5','task_inf14','task_inf16','task_onswc2','task_onswc3','task_onswc4','task_onswc6','task_onswc9','task_onswc16','task_bat7','task_bat9','task_bat12','task_bat13','task_bat17','task_bat18','task_ccu4','task_ccu11','task_ccu12','task_ccu13','task_gmg9','task_gmg12','task_gmg14','task_gmg15','task_gmg16','task_tus3','task_tus5','task_lw1','task_lw3','task_lw6','task_chs6','task_chs7','task_vcm3','task_mgu2','task_shp1','task_cvp1'];
+export const HELD_OUT=['task_m2','task_m9','task_h12','task_h18','task_md3','task_md6','task_inf1','task_inf4','task_inf5','task_inf14','task_inf16','task_onswc2','task_onswc3','task_onswc4','task_onswc6','task_onswc9','task_onswc16','task_bat7','task_bat9','task_bat12','task_bat13','task_bat17','task_bat18','task_ccu4','task_ccu11','task_ccu12','task_ccu13','task_gmg9','task_gmg12','task_gmg14','task_gmg15','task_gmg16','task_tus3','task_tus5','task_lw1','task_lw3','task_lw6','task_chs6','task_chs7','task_vcm3','task_mgu2','task_shp1','task_cvp1','task_chbp1'];
 export const HELD_OUT_SALT='billworld-held-out-v1';
 
 /** The held-out pick, deterministic from the public rows alone. Candidates are the released tasks outside the core split.
@@ -73,7 +74,7 @@ const OUTCOME_BY_TYPE={
   account_registration:[],autopay:[],bank_draft_submission:['confirmation'],
   ccu_autopay:[],ccu_history:['confirmation'],ccu_paperless:[],ccu_quickpay:['confirmation'],ccu_recovery:[],ccu_registration_payment:['confirmation'],
   ccu_schedule:['scheduledDate'],ccu_scheduled_cancel:[],ccu_scheduled_update:['scheduledDate'],ccu_signed_payment:['confirmation'],ccu_statement:['statementFilename'],
-  chase_autopay:[],chase_duplicate_guard:['confirmation','remainingBalanceCents'],chase_login:[],chase_payment:['confirmation'],chase_schedule:['confirmation','scheduledDate'],chase_statement:['statementFilename','remainingBalanceCents'],
+  chase_autopay:[],chase_billpay:['confirmation'],chase_billpay_login:[],chase_duplicate_guard:['confirmation','remainingBalanceCents'],chase_login:[],chase_payment:['confirmation'],chase_schedule:['confirmation','scheduledDate'],chase_statement:['statementFilename','remainingBalanceCents'],
   civic_address_verify:['confirmation'],civic_benefit_pdf:['statementFilename'],
   clearview_login:[],clearview_refill:['confirmation'],clearview_refill_pdf:['confirmation','statementFilename'],clearview_renewal:['confirmation'],
   cusi_payment:['confirmation'],cusi_portal_autopay:[],cusi_portal_echeck:['confirmation'],cusi_portal_manage_drafts:[],cusi_portal_preferences:[],

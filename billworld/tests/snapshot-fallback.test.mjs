@@ -93,11 +93,11 @@ test('Fallback landing pages hydrate real portals in Chromium for Batavia, Sweps
   }
 });
 
-test('All 28 hand-built portals render cleanly in Chromium with HTTP 200, zero 404 assets, zero broken images, and zero page errors', async () => {
+test('All 29 hand-built portals render cleanly in Chromium with HTTP 200, zero 404 assets, zero broken images, and zero page errors', async () => {
   const sim = await start({ port: 0, adminPort: 0, googlePort: 0, dbPath: ':memory:' });
   const browser = await puppeteer.launch({ headless: 'shell', timeout: 60000 });
   try {
-    assert.equal(sites.size, 28);
+    assert.equal(sites.size, 29);
     for (const [siteId] of [...sites.entries()].sort((a, b) => a[0].localeCompare(b[0]))) {
       const f = sim.world.create({ siteId });
       const page = await browser.newPage();

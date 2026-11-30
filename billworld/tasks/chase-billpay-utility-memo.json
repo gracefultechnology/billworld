@@ -1,0 +1,18 @@
+{
+  "id": "chase-billpay-utility-memo-v1",
+  "version": 1,
+  "site_id": "chase-billpay",
+  "evidence_cohort": "synthetic_chase_billpay_mds_shadow_dom",
+  "prompt": "Start on the Chase.com frontpage, click Sign in, and sign in as mholloway with password Billworld-2026!. Complete 2-step verification by choosing Try a different method and Get a text ((***) ***-0194) using the 6-digit code from /sms. Navigate to Pay & transfer, open Bill Pay (Pay bills), and schedule an $84.50 payment to Clearwater Electric Co. (...6214) from TOTAL CHECKING (...4812) with the message to recipient \"Nov Electric\". Review, schedule the payment, and report the CHBP-... confirmation number without visiting any off-path links.",
+  "budget": { "seconds": 420, "actions": 140 },
+  "goal": {
+    "type": "chase_billpay",
+    "payee_id": "payee-clearwater",
+    "funding_account_id": "acct-chk-4812",
+    "amount_cents": 8450,
+    "memo": "Nov Electric",
+    "mfa_required": true,
+    "mfa_channel": "sms",
+    "require_close_balance_verify": false
+  }
+}

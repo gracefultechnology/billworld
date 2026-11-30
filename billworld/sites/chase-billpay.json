@@ -1,0 +1,29 @@
+{
+  "id": "chase-billpay",
+  "name": "Chase Bill Pay",
+  "portal_family": "Chase Bill Pay MDS SPA",
+  "revision": "0.1.0",
+  "implementation_status": "first_slice",
+  "catalog_records": [
+    {
+      "category": "banks",
+      "name": "Chase Bill Pay"
+    }
+  ],
+  "documented_policy": {
+    "payment_methods": ["Chase Total Checking (Bill Pay)"],
+    "payment_fee_cents": 0,
+    "delivery_time_business_days": 5,
+    "scheduling_window_days": 90
+  },
+  "fidelity_limits": [
+    "Simulated local Chase.com frontpage, same-origin #logonbox sign-in iframe, Confirm Your Identity 2FA (mobile push approval and SMS OTP over /sms), and open Shadow DOM <mds-*> Bill Pay flow with tracked wrong-turn stub routes.",
+    "All personas, account numbers, balances, payees, addresses, phone numbers, and confirmation numbers are 100% synthetic test fixtures."
+  ],
+  "runtime": {
+    "kind": "chase-billpay",
+    "frontend": "chase-billpay",
+    "mail_sender_slug": "chase"
+  },
+  "default_task_id": "chase-billpay-one-dollar-sms-v1"
+}

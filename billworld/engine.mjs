@@ -22,6 +22,7 @@ import {paymentusPortal,runPaymentusJobs,seedPaymentusPortal,gradePaymentusPorta
 import {installWipp} from './wipp.mjs';
 import {installTuscaloosa} from './tuscaloosa.mjs';
 import {installChase} from './chase.mjs';
+import {installChaseBillPay} from './chase-billpay.mjs';
 import {installVericom} from './vericom.mjs';
 import {installMetro} from './metro.mjs';
 import {installSummit} from './summit.mjs';
@@ -306,6 +307,7 @@ export class World {
     if (siteFor(state).runtime?.kind === 'wipp') this.wippSeed(state);
     if (siteFor(state).runtime?.kind === 'tuscaloosa') this.tusSeed(state);
     if (siteFor(state).runtime?.kind === 'chase') this.chaseSeed(state);
+    if (siteFor(state).runtime?.kind === 'chase-billpay') this.chaseBillPaySeed(state);
     if (siteFor(state).runtime?.kind === 'vericom') this.vericomSeed(state);
     if (siteFor(state).runtime?.kind === 'metro') this.metroSeed(state);
     if (siteFor(state).runtime?.kind === 'summit') this.summitSeed(state);
@@ -366,8 +368,11 @@ export class World {
   }
   fixture(state, mailboxPassword = 'Mailbox-2026!') {
     const newKind = ['chase', 'vericom', 'metro', 'summit', 'marketbasket', 'hearthside', 'clearview', 'streamline', 'harbor'].includes(siteFor(state).runtime?.kind);
+    const isChaseBillPay = siteFor(state).runtime?.kind === 'chase-billpay';
     return { episodeId: state.id, siteId: state.siteId || 'juneau-utilities', entryToken: state.entryToken, connectorToken: state.connectorToken, task: taskFor(state),
-      credentials: { email: 'alex@billworld.test', ...(personaPay(state)?{}:starnik(state)?starnikFixtureCredentials(siteFor(state),state.accounts.map(a=>a.id))['acct-primary']:{password:'Billworld-2026!',...(newKind?{username:'alex.morgan',phone:'(555) 014-1234'}:{})}), mailboxPassword, customerNumber: state.accounts[0].customerNumber, checking: { routing: '021000021', account: '000001048', name: 'Alex Morgan' }, ...(state.siteId === 'avec-electric' ? { lastName: 'Morgan', ssnLast4: '1048', phone: '9075550148' } : {}), ...(profileFlow(state) ? { profile: state.accounts[0].profile } : {}) },
+      credentials: isChaseBillPay
+        ? { email: 'mholloway@billworld.test', username: 'mholloway', password: 'Billworld-2026!', phone: '(555) 014-0194', mailboxPassword, customerNumber: state.accounts[0].customerNumber, checking: { routing: '021000021', account: '000004812', name: 'Margaret Holloway' } }
+        : { email: 'alex@billworld.test', ...(personaPay(state)?{}:starnik(state)?starnikFixtureCredentials(siteFor(state),state.accounts.map(a=>a.id))['acct-primary']:{password:'Billworld-2026!',...(newKind?{username:'alex.morgan',phone:'(555) 014-1234'}:{})}), mailboxPassword, customerNumber: state.accounts[0].customerNumber, checking: { routing: '021000021', account: '000001048', name: 'Alex Morgan' }, ...(state.siteId === 'avec-electric' ? { lastName: 'Morgan', ssnLast4: '1048', phone: '9075550148' } : {}), ...(profileFlow(state) ? { profile: state.accounts[0].profile } : {}) },
       ...(['spotify','duluth-comfortsystems'].includes(state.siteId) ? { googleCredentials: { email: 'alex@billworld.test', password: 'Google-2026!' }, replacementCard: { name: 'Alex Morgan', number: '5555555555554444', expiry: '12/29', cvv: '123' } } : {}),
       ...(personaPay(state)?{dentalCredentials:{accountNumber:state.accounts[0].customerNumber,zipCode:state.accounts[0].personaPayZip,dateOfBirth:state.accounts[0].personaPayBirth}}:{}),
       ...(cusi(state)?{cusiCredentials:{username:'alex.morgan'}}:{}),
@@ -1407,7 +1412,7 @@ export class World {
     return this.transact(id, s => {
       const from = s.now, to = from + milliseconds;
       if(siteFor(s).runtime?.kind==='tuscaloosa')return{now:to,executed:this.tusRun(s,from,to)};
-      if(['chase','vericom','metro','summit','oakridge','marketbasket','hearthside'].includes(siteFor(s).runtime?.kind)){s.now=to;return{now:to,executed:[]};}
+      if(['chase','chase-billpay','vericom','metro','summit','oakridge','marketbasket','hearthside'].includes(siteFor(s).runtime?.kind)){s.now=to;return{now:to,executed:[]};}
       if (medical(s)) s.now = to;
       const executed = ccu(s) ? runCharlotte(s,from,to,charlotteHelpers) : siteFor(s).runtime?.kind==='wipp' ? this.wippRun(s,from,to) : medical(s) ? [] : cusi(s) ? runCusiJobs(s,from,to,{site:siteFor(s),available:inv=>available(s,inv),event:(type,data)=>event(s,type,data),send:(recipient,subject,text)=>send(s,recipient,subject,text)}) : starnik(s) ? [...runStarnikScheduled(s,from,to,starnikHelpers(s)),...runStarnikAutoPay(s,from,to,{available:inv=>available(s,inv),policy:siteFor(s).documented_policy,brand:starnikBrand(siteFor(s)),safeMethod,event:(type,data)=>event(s,type,data),send:(recipient,subject,text)=>send(s,recipient,subject,text)})] : paymentus(s) ? runPaymentusJobs(s,from,to,{available:inv=>available(s,inv),policy:siteFor(s).construction_payment_policy,safeMethod,event:(type,data)=>event(s,type,data),send:(recipient,subject,text)=>send(s,recipient,subject,text)}) : personaPay(s) ? runDentalPlans(s,from,to,{available:inv=>available(s,inv),post:(p,lines,amount)=>this.dentalPlanPost(s,p,lines,amount),event:(type,data)=>event(s,type,data)}) : runScheduler(s, from, to, { available: inv => available(s, inv), fee: (kind, amount) => runtimeFee(s, kind, amount), event: (type, data) => event(s, type, data), send: (recipient, subject, text) => send(s, recipient, subject, text) });
       return { now: s.now, executed };
@@ -1498,6 +1503,7 @@ export class World {
     if(siteFor(state).runtime?.kind==='wipp')return this.wippEvaluate(state,currentTask,{confirmation,billingDate,scheduledDate,remainingBalanceCents});
     if(siteFor(state).runtime?.kind==='tuscaloosa')return this.tusEvaluate(id,{confirmation,scheduledDate,statementFilename});
     if(siteFor(state).runtime?.kind==='chase')return this.chaseEvaluate(id,{confirmation,scheduledDate,statementFilename,remainingBalanceCents});
+    if(siteFor(state).runtime?.kind==='chase-billpay')return this.chaseBillPayEvaluate(id,{confirmation,scheduledDate,remainingBalanceCents});
     if(siteFor(state).runtime?.kind==='vericom')return this.vericomEvaluate(id,{confirmation});
     if(siteFor(state).runtime?.kind==='metro')return this.metroEvaluate(id,{confirmation,statementFilename,remainingBalanceCents});
     if(siteFor(state).runtime?.kind==='summit')return this.summitEvaluate(id,{confirmation,scheduledDate,statementFilename});
@@ -1852,6 +1858,7 @@ installWipp(World,{need,event,send,secret,hash,credential,matches,Fault,siteFor,
 installTuscaloosa(World,{need,authorized,account,event,secret,hash,credential,matches,siteFor,taskFor});
 const v2Helpers={need,authorized,account,event,secret,hash,credential,matches,siteFor,taskFor,send,sendSms};
 installChase(World,v2Helpers);
+installChaseBillPay(World,v2Helpers);
 installVericom(World,v2Helpers);
 installMetro(World,v2Helpers);
 installSummit(World,v2Helpers);
