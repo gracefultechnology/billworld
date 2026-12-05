@@ -118,7 +118,7 @@ export function installClearView(World, T) {
       s,
       'alex@billworld.test',
       'ClearView Pharmacy: Prescriptions due for refill review',
-      'Lisinopril 10mg (RX-441082, 3 refills remaining, $4.00 Part D copay) and Metformin ER 500mg (RX-441095, 2 refills remaining, $0.00 copay) are ready for refill. Atorvastatin 20mg (RX-441104) has 0 refills remaining and requires doctor authorization.'
+      'ClearView Pharmacy & Rx (account ending 1048): Lisinopril 10mg (RX-441082, 3 refills remaining, $4.00 Part D copay) and Metformin ER 500mg (RX-441095, 2 refills remaining, $0.00 copay) are ready for refill by October 20, 2026. Atorvastatin 20mg (RX-441104) has 0 refills remaining and requires doctor authorization. Manage your prescriptions online: {{portalUrl}}'
     );
   };
 

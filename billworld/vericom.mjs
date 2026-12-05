@@ -85,7 +85,7 @@ export function installVericom(World, T) {
       quotes: {},
     };
     s.mail = [];
-    vcMail(s, 'alex@billworld.test', 'VeriCom Internet: Past-due balance notice', 'Account VC-8840219 has a past-due amount of $92.25 (total balance including current cycle: $184.50). Pay the past-due amount by October 8, 2026 to avoid service interruption.');
+    vcMail(s, 'alex@billworld.test', 'VeriCom Internet: Past-due balance notice', 'VeriCom Fiber & Home Internet — Account VC-8840219 (ending 0219) has a past-due amount of $92.25 (total balance including current cycle: $184.50). Pay the past-due amount by October 8, 2026 to avoid service interruption. View and pay your bill online: {{portalUrl}}');
     s.vericomBaseline = snap(s);
   };
 

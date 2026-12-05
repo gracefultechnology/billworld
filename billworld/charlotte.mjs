@@ -86,7 +86,7 @@ export function seedCharlotte(s, task, h) {
   if (g.type === 'ccu_autopay' && g.seed_autopay) s.ccu.autopay['acct-primary'] = {enabled: true, methodId: g.seed_autopay, profileId: alex.id, rule: 'due_date', enrolledAt: s.now - 5 * 86400000, version: 1};
   s.mail = [];
   h.send(s, alex.email, 'Charlotte County Utilities has moved online payments to Paymentus', 'Charlotte County Utilities now uses Paymentus for online bill payment, AutoPay and paperless billing. Customer data was not transferred from the previous eBill (Billtrust) system, so returning online customers must register again in the Paymentus portal. Fees: ACH $1.00; debit/credit card and digital wallets $2.95. Fees are charged by the payment provider and are not paid to Charlotte County Utilities. Questions: 941.764.4300. (Simulated message; wording reconstructed from the county Paymentus FAQ.)');
-  h.send(s, alex.email, 'Your Charlotte County Utilities bill is ready', `Account ${alex.customerNumber}, service address ${alex.ccu.serviceAddress}: your bill dated September 30, 2026 totals $84.32. Current charges become past due after October 20, 2026. Pay online at /cp/ccfl. (Synthetic bill.)`);
+  h.send(s, alex.email, 'Your Charlotte County Utilities bill is ready', `Charlotte County Utilities — Account ${alex.customerNumber}, service address ${alex.ccu.serviceAddress}: your bill dated September 30, 2026 totals $84.32. Current charges become past due after October 20, 2026. Pay online at {{portalUrl}} (/cp/ccfl). (Synthetic bill.)`);
   s.ccu.baseline = JSON.stringify(business(s));
   s.ccu.credentialBaseline = credentials(s);
 }

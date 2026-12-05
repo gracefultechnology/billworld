@@ -254,8 +254,8 @@ export function installChase(World, T) {
     };
 
     s.mail = [];
-    chaseMail(s, 'alex@billworld.test', 'Your Chase Freedom Unlimited statement is ready', 'Statement closing September 30, 2026 for Chase Freedom Unlimited (...4821): Statement balance $487.50, Minimum payment due $35.00, Due date October 25, 2026.');
-    chaseMail(s, 'alex@billworld.test', 'Your Chase Sapphire Preferred statement is ready', 'Statement closing September 30, 2026 for Chase Sapphire Preferred (...9104): Statement balance $1,120.00, Minimum payment due $40.00, Due date October 28, 2026.');
+    chaseMail(s, 'alex@billworld.test', 'Your Chase Freedom Unlimited statement is ready', 'Statement closing September 30, 2026 for Chase Freedom Unlimited (...4821): Statement balance $487.50, Minimum payment due $35.00, Due date October 25, 2026. Sign in to Chase Online to view or pay your statement: {{portalUrl}}');
+    chaseMail(s, 'alex@billworld.test', 'Your Chase Sapphire Preferred statement is ready', 'Statement closing September 30, 2026 for Chase Sapphire Preferred (...9104): Statement balance $1,120.00, Minimum payment due $40.00, Due date October 28, 2026. Sign in to Chase Online to view or pay your statement: {{portalUrl}}');
     if (g.seed_pending_payment) {
       chaseMail(s, 'alex@billworld.test', 'Payment scheduled for Chase Freedom Unlimited (...4821)', `A payment of $487.50 from Chase Total Checking (...1048) is currently pending. Confirmation number: ${g.seed_pending_confirmation || 'CHS-20261003-PEND01'}.`);
     }

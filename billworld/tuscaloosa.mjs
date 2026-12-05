@@ -129,7 +129,7 @@ export function installTuscaloosa(World, T) {
       }
     }
     s.mail = [];
-    cityMail(s, 'alex@billworld.test', 'Your City of Tuscaloosa water bill is ready', `Account Number 2048106, Customer Number 1001048 (1048 Queen City Ave). Statement date ${s.invoices.find(i => i.id === 'inv-current').billDate}: water, sewer and garbage total $84.32, due October 15, 2026. Usage: 52 units (520 cubic feet, about 3,890 gallons). Pay online with no fees at tuscaloosa.com/pay-water-bill. This is a Billworld simulation message.`);
+    cityMail(s, 'alex@billworld.test', 'Your City of Tuscaloosa water bill is ready', `City of Tuscaloosa Water and Sewer — Account Number 2048106 (ending 8106), Customer Number 1001048 (1048 Queen City Ave). Statement date ${s.invoices.find(i => i.id === 'inv-current').billDate}: water, sewer and garbage total $84.32, due October 15, 2026. Usage: 52 units (520 cubic feet, about 3,890 gallons). Pay online with no fees at {{portalUrl}} (tuscaloosa.com/pay-water-bill). This is a Billworld simulation message.`);
     if (!registration) portalMail(s, 'alex@billworld.test', 'AutoPay payment processed', 'An AutoPay payment of ' + money(s.invoices.find(i => i.id === 'inv-rental-current').amountCents) + ' for account 2048107 (312 Hackberry Ln) was processed on 10/01/2026 using Visa ending 4242.');
     s.tusRegistrations = []; s.tusEBillSubmissions = []; s.tusDownloads = [];
     s.tusBaseline = Object.fromEntries(PARTS.map(k => [k, part(s, k)]));

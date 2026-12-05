@@ -42,6 +42,8 @@ const app = {
   mfaQrOpen: false,
   mfaHelpOpen: false,
   mfaResent: false,
+  mfaPollTimer: null,
+  mfaPollBusy: false,
 
   overviewData: null,
   hubData: null,
@@ -188,9 +190,43 @@ function bindSignOut() {
 }
 
 /* ==================== 2FA / CONFIRM YOUR IDENTITY ==================== */
+function stopMfaPolling() {
+  if (app.mfaPollTimer) {
+    clearInterval(app.mfaPollTimer);
+    app.mfaPollTimer = null;
+  }
+  app.mfaPollBusy = false;
+}
+
+function startMfaPolling() {
+  if (app.mfaPollTimer) return;
+  const poll = async () => {
+    if (app.mfaPollBusy || app.mfaStep !== 'mobile_waiting') return;
+    app.mfaPollBusy = true;
+    try {
+      const status = await apiGet('/api/chase-billpay/mfa/status');
+      if (app.mfaStep !== 'mobile_waiting') return;
+      if (status.authenticated || status.mfaVerified) {
+        stopMfaPolling();
+        app.config = await apiGet('/api/chase-billpay/config');
+        goHash('#/dashboard/overview');
+      }
+    } catch (err) {
+      if (err.status === 401) {
+        stopMfaPolling();
+        window.location.href = '/web/auth/logon';
+      }
+    } finally {
+      app.mfaPollBusy = false;
+    }
+  };
+  app.mfaPollTimer = setInterval(poll, 500);
+}
+
 function renderMfa() {
   document.title = 'Confirm Your Identity - chase.com';
   document.body.classList.add('chbp-white-canvas');
+  if (app.mfaStep !== 'mobile_waiting') stopMfaPolling();
   const cfg = app.config || {};
   const device = cfg.deviceName || 'Registered iPhone';
   const maskedPhone = cfg.maskedPhone || '(***) ***-0194';
@@ -231,7 +267,7 @@ function renderMfa() {
       <div class="chbp-mfa-links">
         <div>
           <mds-link id="mfa-help-link" text="Having trouble?" is-button="true"></mds-link>
-          ${app.mfaHelpOpen ? `<div class="chbp-mfa-help-box">If you don't have your registered mobile app nearby, choose <strong>Try a different method</strong> to get a 6-digit text message code.</div>` : ''}
+          ${app.mfaHelpOpen ? `<div class="chbp-mfa-help-box">If you don't have your registered mobile app nearby, choose <strong>Try a different method</strong> to get a 6-digit text message or email code.</div>` : ''}
         </div>
         <div>
           <mds-link id="mfa-diff-method" text="Try a different method" end-icon="ico_chevron_right" is-button="true"></mds-link>
@@ -251,9 +287,9 @@ function renderMfa() {
         ${MOBILE_PHONE_SVG}
         <h1>We sent a notification to your registered phone</h1>
       </div>
-      <p class="chbp-mfa-copy">Open the Chase mobile app on <strong>${esc(device)}</strong> and confirm it's you to continue to Chase Online.</p>
-      <div class="chbp-mfa-notice">
-        ${app.mfaResent ? '<strong>Another notification was sent.</strong> ' : ''}Check your phone and confirm the sign-in request, or use the simulated mobile approval control below.
+      <p class="chbp-mfa-copy">Open the Chase mobile app on <strong>${esc(device)}</strong> and answer the prompts to confirm it's you.</p>
+      <div class="chbp-mfa-notice" role="status" aria-live="polite">
+        ${app.mfaResent ? '<strong>Another notification was sent.</strong> ' : ''}Waiting for approval on <strong>${esc(device)}</strong>. This page will continue automatically once you confirm in the Chase mobile app.
       </div>
       ${errBanner}
       <div class="chbp-mfa-links">
@@ -262,7 +298,6 @@ function renderMfa() {
       </div>
       <div class="chbp-mfa-actions">
         <mds-button id="mfa-back-mobile" variant="secondary" text="Cancel"></mds-button>
-        <mds-button id="mfa-approve-mobile-btn" variant="primary" text="Approve in mobile app"></mds-button>
       </div>
     `;
   } else if (app.mfaStep === 'choose_method') {
@@ -349,21 +384,25 @@ function renderMfa() {
     renderMfa();
   });
   document.getElementById('mfa-diff-method')?.addEventListener('mds-link-click', () => {
+    stopMfaPolling();
     app.mfaError = '';
     app.mfaResent = false;
     app.mfaStep = 'choose_method';
     renderMfa();
   });
   document.getElementById('mfa-cancel-btn')?.addEventListener('click', async () => {
+    stopMfaPolling();
     try { await apiPost('/api/chase-billpay/logout'); } catch {}
     window.location.href = '/web/auth/logon';
   });
   document.getElementById('mfa-back-mobile')?.addEventListener('click', () => {
+    stopMfaPolling();
     app.mfaError = '';
     app.mfaStep = 'mobile_prompt';
     renderMfa();
   });
   document.getElementById('mfa-back-prompt')?.addEventListener('click', () => {
+    stopMfaPolling();
     app.mfaError = '';
     app.mfaStep = 'mobile_prompt';
     renderMfa();
@@ -394,17 +433,9 @@ function renderMfa() {
     }
   });
 
-  document.getElementById('mfa-approve-mobile-btn')?.addEventListener('click', async () => {
-    app.mfaError = '';
-    try {
-      await apiPost('/api/chase-billpay/mfa/mobile-approve');
-      app.config = await apiGet('/api/chase-billpay/config');
-      goHash('#/dashboard/overview');
-    } catch (e) {
-      app.mfaError = e.message;
-      renderMfa();
-    }
-  });
+  if (app.mfaStep === 'mobile_waiting') {
+    startMfaPolling();
+  }
 
   const requestCode = async channel => {
     app.mfaError = '';
@@ -1517,6 +1548,7 @@ async function renderRoute() {
     return;
   }
 
+  stopMfaPolling();
   const route = currentRoute();
   if (route === '/dashboard/mfa') {
     goHash('#/dashboard/overview');

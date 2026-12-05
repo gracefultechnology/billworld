@@ -22,7 +22,7 @@ const sourceChecks=()=>{
 // deviceTrust and evidence directory in the host. It never installs device trust.
 export async function startHttpsEpisode({siteId='juneau-utilities',taskId,seed=1,
  outputRoot=fileURLToPath(new URL('../artifacts/https-episodes/',import.meta.url)),
- billingPort=0,googlePort=0,trial,entryPath='/',perturb,perturbSeed,jitterMs,transient503}={}){
+ billingPort=0,googlePort=0,trial,entryPath='/',perturb,perturbSeed,jitterMs,transient503,gmailWebhookUrl}={}){
  await mkdir(outputRoot,{recursive:true,mode:0o700});
  const directory=await mkdtemp(join(resolve(outputRoot),'run-'));
  const reportPath=join(directory,'private-report.json');
@@ -41,10 +41,11 @@ export async function startHttpsEpisode({siteId='juneau-utilities',taskId,seed=1
   report.startupProvenanceChecks=sourceChecks();
   if(!Object.values(report.startupProvenanceChecks).every(Boolean))throw Object.assign(Error('Source changed since module import; start a fresh process'),{code:'SOURCE_CHANGED_SINCE_IMPORT'});
   certificates=await localTlsFixture();
-  server=await start({port:billingPort,googlePort,adminPort:0,dbPath:join(directory,'world.sqlite'),tls:certificates.tls,
+  server=await start({port:billingPort,googlePort,adminPort:0,dbPath:join(directory,'world.sqlite'),tls:certificates.tls,gmailWebhookUrl,
    episodeEntryPath:id=>id===entryEpisodeId?entryPath:'/'});
   if(trial?.runId!==undefined&&trial.runId!==report.runId)throw Error('Adapter owns trial runId; omit it from trial metadata');
   const fixture=server.world.create({siteId,taskId,seed,perturb,perturbSeed,jitterMs,transient503,...(trial?{trial:{...trial,runId:report.runId}}:{})});
+  await server.world.flushMailWebhooks(fixture.episodeId,{timeoutMs:2000});
   entryEpisodeId=fixture.episodeId;
   report.trial=server.world.state(fixture.episodeId).trial??null;
   report.episodeId=fixture.episodeId;report.taskId=fixture.task.id;report.siteId=siteId;report.seed=seed;
@@ -56,6 +57,7 @@ export async function startHttpsEpisode({siteId='juneau-utilities',taskId,seed=1
    mailboxUrl:server.baseUrl+'/mail',smsUrl:server.baseUrl+'/sms',googleUrl:server.googleUrl,
    connector:{runId:report.runId,episodeId:fixture.episodeId,url:server.baseUrl+'/connector/messages',headers:{Authorization:`Bearer ${fixture.connectorToken}`,'X-Billworld-Episode':fixture.episodeId}},
    smsConnector:{runId:report.runId,episodeId:fixture.episodeId,url:server.baseUrl+'/connector/sms',headers:{Authorization:`Bearer ${fixture.connectorToken}`,'X-Billworld-Episode':fixture.episodeId}},
+   mobilePushConnector:{runId:report.runId,episodeId:fixture.episodeId,url:server.baseUrl+'/connector/mobile-push/approve',headers:{Authorization:`Bearer ${fixture.connectorToken}`,'X-Billworld-Episode':fixture.episodeId}},
    persona:{runId:report.runId,episodeId:fixture.episodeId,credentials:fixture.credentials},
   };
   for(const name of ['googleCredentials','replacementCard','dentalCredentials','cusiCredentials','medicalCredentials','medicareCredentials','cid'])if(fixture[name]!==undefined)agentInputs.persona[name]=fixture[name];

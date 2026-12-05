@@ -67,7 +67,7 @@ export function installOakridge(World, T) {
       quotes: {},
     };
     s.mail = [];
-    taxMail(s, 'alex@billworld.test', 'Oakridge County 2026 Property Tax Notice', 'Parcel 04-18-204-011 (412 Oak Ridge Ln, Senior Homestead Exemption Applied): Installment 1 is $1,245.00 due Nov 1, 2026; Full Year is $2,490.00. eCheck carries $0.00 fee; cards carry a 2.45% surcharge.');
+    taxMail(s, 'alex@billworld.test', 'Oakridge County 2026 Property Tax Notice', 'Oakridge County Property Tax — Parcel 04-18-204-011 (ending 011, 412 Oak Ridge Ln, Senior Homestead Exemption Applied): Installment 1 is $1,245.00 due Nov 1, 2026; Full Year is $2,490.00. eCheck carries $0.00 fee; cards carry a 2.45% surcharge. View and pay your property taxes online: {{portalUrl}}');
   };
 
   P.oakridgeSearch = function (id, query = '') {

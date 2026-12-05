@@ -243,9 +243,9 @@ const isToken = (a, b) => typeof a === 'string' && a.length === b.length && timi
 // openWorld: a cookieless visitor gets a demo episode automatically (README "opens without setup").
 //   Set openWorld:false for benchmark runs: only /enter/<ep>/<token> links start an episode.
 // A present-but-invalid episode cookie never silently starts a new episode; it shows an explicit notice.
-export async function start({ port = 3200, adminPort = 3201, host = '127.0.0.1', dataDir = null, adminToken = randomBytes(24).toString('base64url'), quiet = false, openWorld = true, maxOpenEpisodes = 2000, openEpisodeTtlMs = 24 * 3600e3, google = true, googlePort = 0, googleHost = 'localhost', socialOverrides = null } = {}) {
+export async function start({ port = 3200, adminPort = 3201, host = '127.0.0.1', dataDir = null, adminToken = randomBytes(24).toString('base64url'), quiet = false, openWorld = true, maxOpenEpisodes = 2000, openEpisodeTtlMs = 24 * 3600e3, google = true, googlePort = 0, googleHost = 'localhost', socialOverrides = null, gmailWebhookUrl } = {}) {
   if (!templates.size) await loadTemplates();
-  const world = new FleetWorld({ dataDir });
+  const world = new FleetWorld({ dataDir, gmailWebhookUrl });
   const badDossiers = Object.keys(world.catalog.dossierErrors || loadDossiers().errors || {});
   if (badDossiers.length && !quiet) console.warn(`Fleet: ${badDossiers.length} dossier(s) failed validation and are not applied: ${badDossiers.join(', ')} (run node billworld/fleet/billers/validate.mjs)`);
   installSmsMfa(world); // mfa:'sms' scenarios: sign-in codes go to the persona's phone (see sms.mjs)
@@ -646,7 +646,7 @@ export async function start({ port = 3200, adminPort = 3201, host = '127.0.0.1',
         }
         if (input.billerId) world.biller(input.billerId);
         const norm = normalizeScenario(input.scenario ?? task?.scenario ?? {}, { nativeSms: true }); // the engine delivers mfa:'sms' codes itself
-        const e = world.createEpisode({ seed: input.seed, scenario: norm.scenario, kind: input.kind || 'agent' });
+        const e = world.createEpisode({ seed: input.seed, scenario: norm.scenario, kind: input.kind || 'agent', startBillerId: input.billerId || null });
         e.channels = { ...(norm.smsMfa.default || norm.smsMfa.billers.length ? { smsMfa: norm.smsMfa } : {}), google: { decoy: !!input.channels?.google?.decoy } };
         e.task = task ? { id: task.id, billerId: task.billerId, intent: task.intent, predicates: task.predicates, answer: task.answer ?? null, revision: FLEET_REVISION } : null;
         e.startBillerId = input.billerId || null;
@@ -654,6 +654,7 @@ export async function start({ port = 3200, adminPort = 3201, host = '127.0.0.1',
         e.mailPassword = typeof input.mailPassword === 'string' && input.mailPassword.length >= 8 ? input.mailPassword : `Mail-${randomBytes(9).toString('base64url')}!`;
         if (input.billerId) world.account(e, input.billerId);
         world.persist(e);
+        await world.flushMailWebhooks(e.id, { timeoutMs: 2000 });
         return json(describe(e));
       }
       if (url.pathname === '/state') { const e = ep(); return json({ clock: e.clock, accounts: e.accounts, events: e.events, mailbox: e.mailbox.length, finished: e.finished }); }
@@ -693,7 +694,7 @@ export async function start({ port = 3200, adminPort = 3201, host = '127.0.0.1',
   // Deterministic reset: re-seed from the same seed + scenario; keeps the id and every credential (entry link,
   // mailbox password, connector token), the bound task and channels.
   function resetEpisode(e) {
-    const fresh = world.createEpisode({ seed: e.seed, scenario: e.scenario, kind: e.kind, persist: false });
+    const fresh = world.createEpisode({ seed: e.seed, scenario: e.scenario, kind: e.kind, persist: false, startBillerId: e.startBillerId || null, suppressWebhook: true });
     world.episodes.delete(fresh.id);
     const keep = { id: e.id, entryToken: e.entryToken, mailToken: e.mailToken, mailPassword: e.mailPassword, task: e.task, channels: e.channels, startBillerId: e.startBillerId };
     for (const k of Object.keys(e)) delete e[k];
@@ -707,6 +708,14 @@ export async function start({ port = 3200, adminPort = 3201, host = '127.0.0.1',
   if (idp) { await idp.listen(); idp.formTargets = [`http://${host}:${port || '*'}`, 'http://127.0.0.1:*', 'http://localhost:*']; }
   await new Promise(r => adminServer.listen(adminPort, '127.0.0.1', r));
   publicServer.baseUrl = `http://${host}:${publicServer.address().port}`;
+  world.setBaseUrl(publicServer.baseUrl, {
+    resolveLinkUrl: (ep, m, l) => {
+      const rel = mailLink(m, l);
+      return l.page === 'home'
+        ? `${publicServer.baseUrl}/enter/${ep.id}/${ep.entryToken}?to=${encodeURIComponent(rel)}`
+        : `${publicServer.baseUrl}${rel}`;
+    },
+  });
   suffix = `_${publicServer.address().port}`;
   const adminUrl = `http://127.0.0.1:${adminServer.address().port}`;
   const admin = async (path, body) => { const r = await fetch(adminUrl + path, { method: body ? 'POST' : 'GET', headers: { Authorization: `Bearer ${adminToken}`, 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined }); const j = await r.json(); if (!r.ok) throw Object.assign(new Error(j.error), { status: r.status, code: j.code }); return j; };

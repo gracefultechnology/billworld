@@ -108,7 +108,7 @@ export function installSummit(World, T) {
       ],
     };
     s.mail = [];
-    summitMail(s, 'alex@billworld.test', 'Summit Health: Visit summary & EOB ready', 'Your September 24 visit with Dr. Priya Patel has a finalized copay of $35.00 (CLM-8821). Lab claim CLM-8845 ($420.00) is still pending insurance review.');
+    summitMail(s, 'alex@billworld.test', 'Summit Health: Visit summary & EOB ready', 'Summit Health Patient Portal (account ending 1048): Your September 24 visit with Dr. Priya Patel has a finalized copay of $35.00 (CLM-8821, due October 20, 2026). Lab claim CLM-8845 ($420.00) is still pending insurance review. Sign in to Summit Health Patient Portal: {{portalUrl}}');
     s.summitBaseline = snap(s);
   };
 

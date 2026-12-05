@@ -111,6 +111,8 @@
       const known = /^\/(?:portal\/reset|xpress\/verify-email|Account\/ResetPassword|paymentus\/reset|starnik\/signup\/verify|starnik\/reset|site\/reset-password|cp\/tusl\/reset)$/;
       const otherLinks = [...message.body.matchAll(/(?:^|\s)(\/[A-Za-z][A-Za-z0-9\/_-]*)\?token=([A-Za-z0-9_-]+)/g)].filter(match => !known.test(match[1]));
       html += otherLinks.map(match => `<p><a href="${Components.escapeAttr(match[1])}?token=${encodeURIComponent(match[2])}">Open link: ${Components.escapeHtml(match[1])}</a></p>`).join('');
+      const portalLinks = [...message.body.matchAll(/https?:\/\/[^\s<>"')]+/g)].map(m => m[0].replace(/[.,;:!?)]+$/, ''));
+      html += [...new Set(portalLinks)].map(href => `<p><a href="${Components.escapeAttr(href)}">Open portal link</a></p>`).join('');
     }
     return html;
   };
@@ -134,7 +136,9 @@
       const seed = AppState._loadSeedData;
       AppState._loadSeedData = function() {
         seed.call(this);
-        this.currentUser = { id: 'mail-alex', name: 'Alex Morgan', email: 'alex@billworld.test', avatarColor: '#1a73e8' };
+        const ownerEmail = messages[0]?.to || 'alex@billworld.test';
+        const ownerName = ownerEmail === 'mholloway@billworld.test' ? 'Margaret Holloway' : 'Alex Morgan';
+        this.currentUser = { id: 'mail-owner', name: ownerName, email: ownerEmail, avatarColor: '#1a73e8' };
         this.settings.categoriesEnabled = { social: false, promotions: false, updates: false, forums: false };
         this.settings.importanceMarkers = false;
         this.contacts = []; this.filters = []; this.labels = this.labels.filter(label => label.type === 'system');

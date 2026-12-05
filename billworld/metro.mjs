@@ -88,7 +88,7 @@ export function installMetro(World, T) {
       downloads: [],
     };
     s.mail = [];
-    metroMail(s, 'alex@billworld.test', 'Your MetroGrid October 2026 utility bill is ready', 'Account MG-408219 (ZIP 43215): Current balance $118.40 due October 22, 2026. Download your PDF statement for itemized meter usage and Senior Lifeline Discount details.');
+    metroMail(s, 'alex@billworld.test', 'Your MetroGrid October 2026 utility bill is ready', 'MetroGrid Electric and Water — Account MG-408219 (ending 8219, ZIP 43215): Current balance $118.40 due October 22, 2026. Download your PDF statement for itemized meter usage and Senior Lifeline Discount details. View and pay your bill online: {{portalUrl}}');
     s.metroBaseline = snap(s);
   };
 

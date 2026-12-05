@@ -129,7 +129,7 @@ export function installWipp(World, h) {
       if (['wipp_autopay_change', 'wipp_autopay_cancel'].includes(goal.type)) state.wipp.accounts[0].autopay = { userId: 'user-alex', methodId: 'alex-bank-1048', enrolledAt: now - 30 * DAY };
       if (goal.type === 'wipp_schedule') state.wipp.scheduled.push({ id: 'wipp-sched-seed', accountId: '1001048', amountCents: 2500, date: '2026-10-06', methodId: 'alex-bank-1048', methodLabel: 'Checking ending 1048', method: { kind: 'bank', last4: '1048', label: 'Checking ending 1048' }, userId: 'user-alex', status: 'scheduled', version: 1, createdAt: now - 2 * DAY });
       state.mail = [];
-      send(state, 'alex@billworld.test', 'Your City of Malden utility bill', `Board of Public Works utility account 1001048 (1048 N Douglass St): the September 2026 bill of $84.32 is due October 10, 2026. A 5% late fee applies to any balance not paid by the 10th. Pay online at the Edmunds WIPP portal linked from maldenmo.com. This is a local Billworld fixture.`);
+      send(state, 'alex@billworld.test', 'Your City of Malden utility bill', `City of Malden Board of Public Works utility account 1001048 (ending 1048, 1048 N Douglass St): the September 2026 bill of $84.32 is due October 10, 2026. A 5% late fee applies to any balance not paid by the 10th. Pay online at the Edmunds WIPP portal: {{portalUrl}} (linked from maldenmo.com). This is a local Billworld fixture.`);
       state.wippBaseline = snapshot(state); state.wippCredentials = credentials(state);
     },
 

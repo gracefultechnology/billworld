@@ -28,7 +28,7 @@ export const SENIOR_PORTALS=[
   'task_cmp1','task_cmp2',
   'task_slc1','task_slc2',
   'task_hsi1','task_hsi2',
-  'task_chbp1','task_chbp2','task_chbp3','task_chbp4',
+  'task_chbp1','task_chbp2','task_chbp3','task_chbp4','task_chbp5',
 ];
 
 /** The held-out split: released tasks that agents, prompts and harnesses are never tuned or iterated on. It is

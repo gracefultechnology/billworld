@@ -103,6 +103,12 @@ export function installMarketBasket(World, T) {
       sponsoredClicks: 0,
     };
     s.mail = [];
+    mbMail(
+      s,
+      'alex@billworld.test',
+      'MarketBasket Everyday Essentials: Your account & saved delivery details',
+      'Hello Alex Morgan, your MarketBasket Everyday Essentials account (card ending 4242, Home address Columbus, OH 43215) is ready for shopping with free standard shipping on eligible everyday essentials. Shop online: {{portalUrl}}'
+    );
   };
 
   P.mbState = function (id, session) {

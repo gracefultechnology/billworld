@@ -69,14 +69,14 @@ async function body(req) {
 }
 function isToken(actual, expected) { return typeof actual === 'string' && actual.length === expected.length && timingSafeEqual(Buffer.from(actual), Buffer.from(expected)); }
 
-export async function start({ port = 3100, adminPort = 3101, googlePort = 0, dbPath = `${root}/data/world.sqlite`, adminToken = randomBytes(32).toString('base64url'), compatibilityReady = false, construction = false, tls = null, episodeEntryPath = () => '/' } = {}) {
+export async function start({ port = 3100, adminPort = 3101, googlePort = 0, dbPath = `${root}/data/world.sqlite`, adminToken = randomBytes(32).toString('base64url'), compatibilityReady = false, construction = false, tls = null, gmailWebhookUrl, episodeEntryPath = () => '/' } = {}) {
   if (tls && (!tls.key || !tls.cert)) throw new TypeError('TLS requires both key and cert');
   // Reject malformed PEM before opening the world database or its monitor.
   if (tls) createSecureContext({key:tls.key,cert:tls.cert});
   const scheme = tls ? 'https' : 'http';
   const createPublicServer = listener => tls ? https.createServer({key:tls.key,cert:tls.cert},listener) : http.createServer(listener);
   const cookie = (name,value,maxAge=3600) => `${name}=${value}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${maxAge}${tls ? '; Secure' : ''}`;
-  const world = new World(dbPath,{construction});
+  const world = new World(dbPath,{construction, gmailWebhookUrl});
   world.expireTrials();
   const deadlineMonitor = setInterval(() => { try { world.expireTrials(); } catch (error) { console.error('Trial deadline monitor failed:', error.message); } }, 1000);
   deadlineMonitor.unref();
@@ -151,6 +151,8 @@ export async function start({ port = 3100, adminPort = 3101, googlePort = 0, dbP
         if (req.method === 'GET' && url.pathname === '/connector/sms') return json(res, world.smsList(id, token, { q: url.searchParams.get('q') || '', limit: url.searchParams.get('limit'), cursor: url.searchParams.get('cursor') }));
         if (req.method === 'GET' && url.pathname === '/connector/sms/message') return json(res, { message: world.smsMessage(id, token, url.searchParams.get('id')) });
         if (req.method === 'POST' && url.pathname === '/connector/sms/mark-read') { const input = await body(req); return json(res, { message: world.smsMarkRead(id, token, input.id, Boolean(input.unread)) }); }
+        if (req.method === 'GET' && url.pathname === '/connector/mobile-push') return json(res, world.connectorMobilePushStatus(id, token));
+        if (req.method === 'POST' && url.pathname === '/connector/mobile-push/approve') return json(res, world.connectorMobilePushApprove(id, token));
         throw new Fault('Connector operation not found', 404);
       }
       const c = parseCookies(req);
@@ -554,7 +556,8 @@ export async function start({ port = 3100, adminPort = 3101, googlePort = 0, dbP
       const url = new URL(req.url, 'http://localhost'); const input = await body(req);
       if (url.pathname === '/episodes') {
         const fixture = world.create(input); const actualPort = publicServer.address().port;
-        return json(res, { ...fixture, startUrl: `${scheme}://127.0.0.1:${actualPort}/enter/${fixture.episodeId}/${fixture.entryToken}`, connectorUrl: `${scheme}://127.0.0.1:${actualPort}/connector/messages`, smsUrl: `${scheme}://127.0.0.1:${actualPort}/sms`, smsConnectorUrl: `${scheme}://127.0.0.1:${actualPort}/connector/sms` });
+        await world.flushMailWebhooks(fixture.episodeId, { timeoutMs: 2000 });
+        return json(res, { ...fixture, startUrl: `${scheme}://127.0.0.1:${actualPort}/enter/${fixture.episodeId}/${fixture.entryToken}`, connectorUrl: `${scheme}://127.0.0.1:${actualPort}/connector/messages`, smsUrl: `${scheme}://127.0.0.1:${actualPort}/sms`, smsConnectorUrl: `${scheme}://127.0.0.1:${actualPort}/connector/sms`, mobilePushConnectorUrl: `${scheme}://127.0.0.1:${actualPort}/connector/mobile-push/approve` });
       }
       if (url.pathname === '/evaluate') return json(res, world.evaluate(input.episodeId, { confirmation: input.confirmation, billingDate: input.billingDate, scheduledDate: input.scheduledDate,statementFilename:input.statementFilename,postedBalanceCents:input.postedBalanceCents,pendingPaymentCents:input.pendingPaymentCents,remainingBalanceCents:input.remainingBalanceCents }));
       if (url.pathname === '/actions/start') return json(res,world.startActionBudget(input.episodeId,input));
@@ -606,9 +609,11 @@ export async function start({ port = 3100, adminPort = 3101, googlePort = 0, dbP
     await Promise.all([publicServer,adminServer,googleServer].map(server=>new Promise(resolve=>{server.closeAllConnections?.();server.close(()=>resolve());})));
     world.close();throw error;
   }
+  const baseUrl = `${scheme}://127.0.0.1:${publicServer.address().port}`;
+  world.setBaseUrl(baseUrl);
   google.issuer = `${scheme}://localhost:${googleServer.address().port}`;
   return { world, google, publicServer, adminServer, googleServer, adminToken, googleUrl: google.issuer,
-    baseUrl: `${scheme}://127.0.0.1:${publicServer.address().port}`, adminUrl: `http://127.0.0.1:${adminServer.address().port}`,
+    baseUrl, adminUrl: `http://127.0.0.1:${adminServer.address().port}`,
     close: async () => { clearInterval(deadlineMonitor); world.sealActiveTrials('environment_error'); await Promise.all([publicServer, adminServer, googleServer].map(s => new Promise(r => { s.close(r); s.closeAllConnections?.(); }))); world.close(); } };
 }
 

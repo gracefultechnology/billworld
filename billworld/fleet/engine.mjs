@@ -4,6 +4,7 @@ import { randomBytes, randomInt, createHash } from 'node:crypto';
 import { writeFileSync, readFileSync, existsSync, mkdirSync } from 'node:fs';
 import { loadCatalog, hash, phoneDigits, AUTOPAY_BANK_ONLY } from './catalog.mjs';
 import { cityIn, placeIn } from './places.mjs';
+import { MailWebhookDispatcher } from '../mail-webhook.mjs';
 
 export const FLEET_REVISION = 'fleet-0.2.0';
 export const START_TIME = Date.parse('2026-10-03T16:00:00Z'); // 12:00 America/New_York
@@ -158,27 +159,37 @@ const lim2 = b => paymentLimits(b);
 export const SIDE_EFFECT_FIELDS = ['autopay', 'paperless', 'service_status', 'plan', 'retention', 'methods', 'messages', 'arrangement', 'scheduled', 'profile'];
 
 export class FleetWorld {
-  constructor({ dataDir = null } = {}) {
+  constructor({ dataDir = null, gmailWebhookUrl, baseUrl = null, resolveLinkUrl = null } = {}) {
     this.catalog = loadCatalog();
     this.episodes = new Map();
     this.dataDir = dataDir;
+    this.baseUrl = baseUrl;
+    this._resolveLinkUrl = resolveLinkUrl;
+    this.mailWebhook = new MailWebhookDispatcher({ webhookUrl: gmailWebhookUrl });
     if (dataDir) mkdirSync(dataDir, { recursive: true });
   }
+  setBaseUrl(baseUrl, { resolveLinkUrl = null } = {}) {
+    this.baseUrl = baseUrl || null;
+    if (resolveLinkUrl) this._resolveLinkUrl = resolveLinkUrl;
+  }
+  flushMailWebhooks(episodeId = null, options = {}) { return this.mailWebhook ? this.mailWebhook.flush(episodeId, options) : Promise.resolve(); }
 
   biller(id) { const b = this.catalog.billers.get(id); if (!b) throw new Fault('Biller not found', 404, 'not_found'); return b; }
   isOffline(b) { return b.template === 'offline' || b.capabilities.online_account.support === 'unsupported'; }
 
   // ---------- episodes ----------
-  createEpisode({ seed = token(6), scenario = {}, kind = 'interactive', persist = true } = {}) {
+  createEpisode({ seed = token(6), scenario = {}, kind = 'interactive', persist = true, startBillerId = null, suppressWebhook = false } = {}) {
     const r = rng(`persona:${seed}`);
     const [first, last] = pick(r, PERSONAS);
     const ep = {
       id: `ep-${token(12)}`, entryToken: token(18), seed: String(seed), kind, revision: FLEET_REVISION, createdAt: Date.now(), clock: START_TIME,
       persona: { first, last, name: `${first} ${last}`, email: `${first}.${last}@billworld.test`.toLowerCase(), phone: `(555) 01${digits(r, 2).slice(1)}-${digits(r, 4)}`, address: `${between(r, 100, 9899)} ${pick(r, STREETS)}`, zip: `${between(r, 10001, 98999)}`, dob: '1961-04-18', ssnLast4: digits(r, 4) },
-      mailPassword: MAIL_PASSWORD, mailToken: token(18), scenario, accounts: {}, mailbox: [], events: [], sessions: {}, answer: null, finished: null
+      mailPassword: MAIL_PASSWORD, mailToken: token(18), scenario, accounts: {}, mailbox: [], events: [], sessions: {}, answer: null, finished: null, startBillerId
     };
+    if (suppressWebhook) ep._suppressWebhook = true;
     this.episodes.set(ep.id, ep);
     this.mail(ep, null, { from: 'Billworld Mail <welcome@mail.billworld.test>', subject: 'Welcome to your inbox', text: `Hi ${first},\n\nThis inbox receives verification codes, receipts and notices from your billers.` });
+    delete ep._suppressWebhook;
     if (persist) this.persist(ep);
     return ep;
   }
@@ -363,7 +374,20 @@ export class FleetWorld {
     const b = billerId ? this.biller(billerId) : null;
     // Ids are monotonic per episode (mail-1, mail-2, ...): stable across replays of the same actions.
     const msg = { id: `mail-${ep.mailSeq = (ep.mailSeq || 0) + 1}`, threadId: `thr-${hash(`${billerId}:${subject}`, 10)}`, billerId, from: from || `${b.brand.shortName} <no-reply@${b.brand.domain || `${b.id}.billworld.test`}>`, to: ep.persona.email, subject, text, links, receivedAt: ep.clock, unread: true, starred: false, labels: ['INBOX'] };
-    ep.mailbox.unshift(msg); return msg;
+    ep.mailbox.unshift(msg);
+    if (!ep._suppressWebhook && this.mailWebhook?.getUrl()) {
+      const targetBiller = billerId || ep.startBillerId || null;
+      const startPath = targetBiller ? `/b/${targetBiller}/` : '/';
+      const portalUrl = this.baseUrl ? `${this.baseUrl}/enter/${ep.id}/${ep.entryToken}?to=${encodeURIComponent(startPath)}` : null;
+      const resolvedText = String(text || '').replace(/\{\{link:(\w+)\}\}/g, (_, key) => {
+        const link = (links || []).find(item => item.key === key);
+        if (!link) return '';
+        if (this._resolveLinkUrl) return this._resolveLinkUrl(ep, msg, link);
+        return portalUrl || '';
+      });
+      this.mailWebhook.dispatch({ episodeId: ep.id, message: msg, portalUrl, baseUrl: this.baseUrl, textOverride: resolvedText });
+    }
+    return msg;
   }
   searchMail(ep, q = '') {
     const terms = String(q).toLowerCase().match(/(?:[^\s"]+|"[^"]*")+/g) || [];

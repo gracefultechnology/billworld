@@ -1,4 +1,5 @@
 import {matchesMailQuery} from './mail-search.mjs';
+import {MailWebhookDispatcher, resolveMailText} from './mail-webhook.mjs';
 import {starnikFixtureCredentials} from './starnik-fixture.mjs';
 import {starnikBrand} from './starnik-brand.mjs';
 import { DatabaseSync } from 'node:sqlite';
@@ -137,11 +138,13 @@ function mailAttachment(item) {
   need(item.sizeBytes===data.length && item.sha256===sha256, 'Attachment integrity mismatch',500);
   return {id:item.id,name:item.name,mimeType:item.mimeType,sizeBytes:data.length,sha256};
 }
-function mailboxProjection(message) {
+const mailboxOwner = s => s.mailboxEmail || s.accounts?.[0]?.email || 'alex@billworld.test';
+function mailboxProjection(message, portalUrl = null) {
   const attachments=message.attachments||[];
   need(Array.isArray(attachments)&&attachments.length<=20, 'Invalid attachments',500);
   need(new Set(attachments.map(a=>a.id)).size===attachments.length,'Duplicate attachment ID',500);
-  return {...message,attachments:attachments.map(mailAttachment)};
+  const text = portalUrl ? resolveMailText(message.text, { portalUrl }) : message.text;
+  return {...message,text,attachments:attachments.map(mailAttachment)};
 }
 function send(state, recipient, subject, text) {
   const message = { id: `mail-${state.mail.length + 1}`, threadId: `thread-${state.mail.length + 1}`,
@@ -184,12 +187,26 @@ const ccu = s => isCharlotte(siteFor(s));
 const charlotteHelpers = {need,Fault,event,send,credential,matches,secret,hash,available,safeMethod};
 export class World {
   charlotte(id, method, route, ctx) { return this.transact(id, s => { need(ccu(s), 'Charlotte County operation unavailable', 404); return method === 'GET' ? charlotteGet(s, route, ctx, charlotteHelpers) : charlottePost(s, route, ctx, charlotteHelpers); }); }
-  constructor(path = ':memory:', {construction=false} = {}) {
+  constructor(path = ':memory:', {construction=false, gmailWebhookUrl, baseUrl = null} = {}) {
     this.construction=construction===true;
+    this.baseUrl = baseUrl;
+    this.mailWebhook = new MailWebhookDispatcher({ webhookUrl: gmailWebhookUrl });
     if (path !== ':memory:') mkdirSync(dirname(path), { recursive: true });
     this.db = new DatabaseSync(path);
     this.db.exec('PRAGMA journal_mode=WAL; CREATE TABLE IF NOT EXISTS episodes (id TEXT PRIMARY KEY, state TEXT NOT NULL)');
   }
+  setBaseUrl(baseUrl) { this.baseUrl = baseUrl || null; }
+  portalUrlFor(state) { return this.baseUrl && state?.id && state?.entryToken ? `${this.baseUrl}/enter/${state.id}/${state.entryToken}` : null; }
+  _dispatchMailWebhooks(state, messages) {
+    if (!messages?.length || !this.mailWebhook.getUrl()) return;
+    const owner = mailboxOwner(state);
+    const portalUrl = this.portalUrlFor(state);
+    for (const message of messages) {
+      if (message.to !== owner) continue;
+      this.mailWebhook.dispatch({ episodeId: state.id, message, portalUrl, baseUrl: this.baseUrl });
+    }
+  }
+  flushMailWebhooks(episodeId = null, options = {}) { return this.mailWebhook.flush(episodeId, options); }
   close() { this.db.close(); }
   state(id) {
     need(typeof id === 'string' && id.length > 0, 'Episode access required', 401);
@@ -203,8 +220,21 @@ export class World {
       if (before.trial && !before.finished && Date.now() > before.trial.deadlineAt) this.finish(id, {}, { termination: 'timeout' });
     }
     this.db.exec('BEGIN IMMEDIATE');
-    try { const s = this.state(id); need(!s.finished, 'Episode is finished', 409); need(finalizing||!s.actionBudget?.exhausted,'Action budget exhausted',409); const result = fn(s); this.save(s); this.db.exec('COMMIT'); return result; }
+    let result, committedState = null, addedMail = [];
+    try {
+      const s = this.state(id);
+      need(!s.finished, 'Episode is finished', 409);
+      need(finalizing||!s.actionBudget?.exhausted,'Action budget exhausted',409);
+      const priorMailIds = new Set((s.mail || []).map(m => m.id));
+      result = fn(s);
+      this.save(s);
+      this.db.exec('COMMIT');
+      committedState = s;
+      addedMail = (s.mail || []).filter(m => !priorMailIds.has(m.id));
+    }
     catch (e) { this.db.exec('ROLLBACK'); throw e; }
+    if (addedMail.length) this._dispatchMailWebhooks(committedState, addedMail);
+    return result;
   }
   create({ seed = 1, emailOtp = false, registered = true, pending = false, siteId = 'juneau-utilities', partnerBilling = false, taskId, trial, perturb, perturbSeed, jitterMs, transient503 } = {}) {
     need(Number.isInteger(seed) && seed >= 0, 'seed must be a nonnegative integer');
@@ -237,10 +267,10 @@ export class World {
     };
     state.payments.push({ id: 'pay-historical', invoiceId: 'inv-old', accountId: 'acct-primary', amountCents: 7219, feeCents: 0, method: { kind: 'bank', last4: '1048' }, status: 'posted', confirmation: 'BW-OLD-1048', createdAt: state.now - 14 * 86400000, initial: true });
     send(state, 'alex@billworld.test', 'September payment receipt', 'Your previous payment of $72.19 was posted. Confirmation: BW-OLD-1048.');
-    send(state, 'alex@billworld.test', 'Your October water/sewer bill is ready', 'Customer 1001048: invoice 2026-10-1048 totals $84.32 and is due October 20, 2026.');
+    send(state, 'alex@billworld.test', 'Your October water/sewer bill is ready', `${siteFor(state).name} — Customer 1001048 (account ending 1048): invoice 2026-10-1048 totals $84.32 and is due October 20, 2026. View and pay your bill online: {{portalUrl}}`);
     if (medical(state)) {
       seedMedicalBills(state); state.mail = [];
-      send(state, 'alex@billworld.test', 'Your medical billing statement', 'Guarantor Alex Morgan, account 1001048: visit account 100104801 has a balance of $84.32; visit account 100104802 has a separate balance of $125.00. The July visit was previously paid.');
+      send(state, 'alex@billworld.test', 'Your medical billing statement', 'WVU Medicine (MyWVUChart) — Guarantor Alex Morgan, account 1001048 (ending 1048): visit account 100104801 has a balance of $84.32; visit account 100104802 has a separate balance of $125.00, due October 20, 2026. The July visit was previously paid. View and pay online: {{portalUrl}}');
       if(!state.accounts[0].registered){
         const code=randomBytes(5).toString('hex').toUpperCase();
         state.challenges[hash(code)]={kind:'medical_activation_code',accountId:'acct-primary',expires:state.now+24*60*60000,used:false};
@@ -251,30 +281,30 @@ export class World {
     }
     if (personaPay(state)) {
       seedPersonaPay(state); state.mail = [];
-      send(state, 'alex@billworld.test', 'Your local dental account statement', 'Synthetic account 123001048: charges $84.32 and $125.00, total $209.32. ZIP 56007; date of birth 04/12/1985. These fixture identifiers do not describe a real patient.');
+      send(state, 'alex@billworld.test', 'Your local dental account statement', 'Western Dental & Orthodontics — Synthetic account 123001048 (ending 1048): charges $84.32 and $125.00, total balance due $209.32, due October 20, 2026. ZIP 56007; date of birth 04/12/1985. These fixture identifiers do not describe a real patient. View and pay online: {{portalUrl}}');
     }
     if (siteId === 'avec-electric') {
       state.accounts[0].ssnLast4 = '1048'; state.accounts[0].phone = '9075550148';
       state.accounts[1].ssnLast4 = '2099'; state.accounts[1].phone = '9075550299';
       state.mail = [];
       send(state, 'alex@billworld.test', 'September electric payment receipt', 'Your previous payment of $72.19 was posted. Confirmation: BW-OLD-1048.');
-      send(state, 'alex@billworld.test', 'Your October electric bill is ready', 'Account 1001048: invoice 2026-10-1048 totals $84.32 and is due October 20, 2026.');
+      send(state, 'alex@billworld.test', 'Your October electric bill is ready', 'Alaska Village Electric Cooperative (AVEC) — Account 1001048 (ending 1048): invoice 2026-10-1048 totals $84.32 and is due October 20, 2026. View and pay online: {{portalUrl}}');
     }
     if(paymentus(state)){
       for(const a of state.accounts)for(const m of a.methods){m.version=1;m.name=a.name;if(m.kind==='card')m.expiry='12/29';}
       for(const [i,kind,number,routing] of [[0,'bank','000001048','021000021'],[1,'card','4242424242424242',''],[2,'card','4000000000000002','']])state.accounts[0].methods[i].instrumentHash=instrumentHash(kind,number,routing);
       for(const a of state.accounts){a.serviceAddress=a.id==='acct-primary'?'36W123 Main St, Batavia, IL 60510':'101-103 North St, Batavia, IL 60510';a.paymentusProfile=a.registered?{firstName:a.name.split(' ')[0],lastName:a.name.split(' ').at(-1),phone:'6305550148',zipCode:'60510'}:null;a.paymentusLinks=a.registered?[{accountId:a.id,paperless:false,emailNotification:false,smsNotification:false}]:[];}
       if(taskFor(state).goal.type==='paymentus_autopay'&&!taskFor(state).goal.enabled)state.accounts[0].autopay={enabled:true,methodId:'bank-1048',profileId:'acct-primary',rule:'invoice_due_date',timezone:'UTC',enrolledAt:state.now-86400000};
-      state.mail=[];send(state,'alex@billworld.test','Your local Batavia utility account','Synthetic account 1001048 has service address 36W123 Main St, Batavia, IL 60510. Guide-based access and account linking are available; Bank payment checkout is synthetic; current live fees and settlement remain unverified.');seedPaymentusPortal(state,taskFor(state).goal,{credential,secret,send});state.paymentusBaseline=paymentusBusiness(state,taskFor(state).goal.type==='paymentus_registration');if(taskFor(state).goal.type==='paymentus_preferences')state.paymentusPreferenceCredentials=JSON.stringify(state.accounts.map(a=>({id:a.id,credential:a.credential})));if(['paymentus_statement','paymentus_wallet','paymentus_autopay'].includes(taskFor(state).goal.type))state.paymentusReadOnlyCredentials=JSON.stringify(state.accounts.map(a=>({id:a.id,credential:a.credential})));
+      state.mail=[];send(state,'alex@billworld.test','Your local Batavia utility account','City of Batavia Utility Billing — Synthetic account 1001048 (ending 1048) has service address 36W123 Main St, Batavia, IL 60510. Current balance due is $84.32, due October 20, 2026. Guide-based access and account linking are available; Bank payment checkout is synthetic; current live fees and settlement remain unverified. View and pay online: {{portalUrl}}');seedPaymentusPortal(state,taskFor(state).goal,{credential,secret,send});state.paymentusBaseline=paymentusBusiness(state,taskFor(state).goal.type==='paymentus_registration');if(taskFor(state).goal.type==='paymentus_preferences')state.paymentusPreferenceCredentials=JSON.stringify(state.accounts.map(a=>({id:a.id,credential:a.credential})));if(['paymentus_statement','paymentus_wallet','paymentus_autopay'].includes(taskFor(state).goal.type))state.paymentusReadOnlyCredentials=JSON.stringify(state.accounts.map(a=>({id:a.id,credential:a.credential})));
     }
     if(starnik(state)){for(const x of siteFor(state).starnik_additional_accounts||[]){state.accounts.push({id:x.id,customerNumber:x.customer_number,name:x.name,email:x.email,registered:false,autopay:{enabled:false,methodId:null,day:20},methods:[]});for(const i of x.invoices)state.invoices.push({...i,accountId:x.id});}
-      const fixtures=starnikFixtureCredentials(siteFor(state),state.accounts.map(a=>a.id)),addresses=siteFor(state).starnik_account_addresses;for(const a of state.accounts){const f=fixtures[a.id];a.username=f.username;a.credential=credential(f.password);a.methods=[];a.starnikEBill={option:3,allowedOptions:[1,2,3],disabled:false,pdfApplicable:false,pdfEnabled:false,version:1};a.starnikSecurityHash=hash(f.securityCode);a.starnikServiceZip=f.serviceZip;if(addresses){a.serviceAddress=addresses[a.id].service;a.starnikMailing={...addresses[a.id].mailing,version:1};a.starnikLinkedAccountIds=[];}}state.mail=[];send(state,'alex@billworld.test','Your local '+starnikBrand(siteFor(state)).name+' account','Local test account '+state.accounts[0].customerNumber+' belongs to '+state.accounts[0].name+'. All balances and private account screens are simulated.');if(taskFor(state).goal.type==='starnik_history')state.payments.push({id:'pay-gmg-pending',invoiceId:'inv-current',accountId:'acct-primary',amountCents:1000,feeCents:0,method:{kind:'bank',last4:'1048',label:'Checking ending 1048'},status:'pending',confirmation:'BW-GMG-PENDING-1048',createdAt:state.now});if(taskFor(state).goal.type==='starnik_wallet'){const g=taskFor(state).goal;state.accounts[0].methods=[{...walletInstrument({kind:'card',name:g.holder,cardNumber:'4242424242424242',cvv:'123',expiry:'12/30'},state.now),id:g.card_id,brand:'Visa',billing:g.billing},{...walletInstrument({kind:'bank',name:g.holder,routing:'021000021',accountNumber:'1234562099',confirmAccountNumber:'1234562099'},state.now),id:g.remove_id,bankName:'Test Bank',accountType:'Checking',billing:g.billing}];}if(taskFor(state).goal.type==='starnik_autopay'){
+      const fixtures=starnikFixtureCredentials(siteFor(state),state.accounts.map(a=>a.id)),addresses=siteFor(state).starnik_account_addresses;for(const a of state.accounts){const f=fixtures[a.id];a.username=f.username;a.credential=credential(f.password);a.methods=[];a.starnikEBill={option:3,allowedOptions:[1,2,3],disabled:false,pdfApplicable:false,pdfEnabled:false,version:1};a.starnikSecurityHash=hash(f.securityCode);a.starnikServiceZip=f.serviceZip;if(addresses){a.serviceAddress=addresses[a.id].service;a.starnikMailing={...addresses[a.id].mailing,version:1};a.starnikLinkedAccountIds=[];}}state.mail=[];send(state,'alex@billworld.test','Your local '+starnikBrand(siteFor(state)).name+' account',starnikBrand(siteFor(state)).name+' — Local test account '+state.accounts[0].customerNumber+' (ending '+state.accounts[0].customerNumber.slice(-4)+') belongs to '+state.accounts[0].name+'. Current balance due is $84.32, due October 20, 2026. All balances and private account screens are simulated. View and pay online: {{portalUrl}}');if(taskFor(state).goal.type==='starnik_history')state.payments.push({id:'pay-gmg-pending',invoiceId:'inv-current',accountId:'acct-primary',amountCents:1000,feeCents:0,method:{kind:'bank',last4:'1048',label:'Checking ending 1048'},status:'pending',confirmation:'BW-GMG-PENDING-1048',createdAt:state.now});if(taskFor(state).goal.type==='starnik_wallet'){const g=taskFor(state).goal;state.accounts[0].methods=[{...walletInstrument({kind:'card',name:g.holder,cardNumber:'4242424242424242',cvv:'123',expiry:'12/30'},state.now),id:g.card_id,brand:'Visa',billing:g.billing},{...walletInstrument({kind:'bank',name:g.holder,routing:'021000021',accountNumber:'1234562099',confirmAccountNumber:'1234562099'},state.now),id:g.remove_id,bankName:'Test Bank',accountType:'Checking',billing:g.billing}];}if(taskFor(state).goal.type==='starnik_autopay'){
       const a=state.accounts[0],g=taskFor(state).goal;a.methods=[{...walletInstrument({kind:'bank',name:'Alex Morgan',routing:'021000021',accountNumber:'1234561048',confirmAccountNumber:'1234561048'},state.now),id:g.initial_method_id||g.method_id,bankName:'Test Bank',accountType:'Checking'},{...walletInstrument({kind:'card',name:'Alex Morgan',cardNumber:'4242424242424242',cvv:'123',expiry:'12/30'},state.now),id:'gmg-card-4242',brand:'Visa'}];a.starnikTextPay=g.enabled&&!g.initial_method_id;a.starnikAch=true;
       if(!g.enabled||g.initial_method_id)a.autopay={enabled:true,methodId:g.initial_method_id||g.method_id,rule:'days_before_due',daysBeforeDue:3,enrolledAt:state.now-86400000};
     }if(taskFor(state).goal.type==='starnik_signed_payment'){state.accounts[0].methods=[{...walletInstrument({kind:'bank',name:'Alex Morgan',routing:'021000021',accountNumber:'1234561048',confirmAccountNumber:'1234561048'},state.now),id:'gmg-bank-1048',bankName:'Test Bank',accountType:'Checking'},{...walletInstrument({kind:'card',name:'Alex Morgan',cardNumber:'4242424242424242',cvv:'123',expiry:'12/30'},state.now),id:'gmg-card-4242',brand:'Visa'}];}seedStarnikTenant(state,siteFor(state),taskFor(state),starnikHelpers(state));starnikTenantFixture(state,siteFor(state),taskFor(state),{walletInstrument});state.starnikBaseline=starnikBusiness(state);}
-    if(cusi(state)){state.accounts[0].username='alex.morgan';state.accounts[1].username='jordan.lee';state.accounts[0].cusiPhone='4175550148';state.accounts[1].cusiPhone='4175550189';for(const a of state.accounts){a.methods=[];a.cusiProfile=null;}for(const inv of state.invoices)inv.dueDate=inv.dueDate.slice(0,8)+'15';state.mail=[];send(state,'alex@billworld.test','Your local Lockwood utility account','Synthetic account 1001048 belongs to Alex Morgan with associated phone 4175550148. Public registration entry is observed; lookup and continuation are simulated.');cusiPortalSeed(state,taskFor(state));state.cusiRegistrationBaseline=cusiBusiness(state);}
-    if(siteId==='swepsonville-water'){state.deposits=[{id:'dep-service',purpose:'deposit',accountId:'acct-primary',accountNumber:'1048-1',amountCents:15000},{id:'dep-other',purpose:'deposit',accountId:'acct-secondary',accountNumber:'2099-1',amountCents:20000}];state.accounts[0].serviceAddress='1048 River Road, Graham, NC 27253';state.accounts[1].serviceAddress='2099 River Road, Graham, NC 27253';state.accounts[0].cidHash=hash('C1048');state.accounts[1].cidHash=hash('C2099');for(const a of state.accounts)for(const m of a.methods)if(m.kind==='card')m.expiry='12/29';state.mail=[];send(state,'alex@billworld.test','Your Swepsonville utility bill','Account 1001048: the local current bill is $84.32.');}
-    if(siteId==='gvp-electric'){for(const a of state.accounts){a.paperless=false;for(const m of a.methods)if(m.kind==='card')m.expiry='12/29';}state.mail=[];send(state,'alex@billworld.test','Your Grand Valley Power bill is ready','Account 1001048: current invoice totals $84.32.');}
+    if(cusi(state)){state.accounts[0].username='alex.morgan';state.accounts[1].username='jordan.lee';state.accounts[0].cusiPhone='4175550148';state.accounts[1].cusiPhone='4175550189';for(const a of state.accounts){a.methods=[];a.cusiProfile=null;}for(const inv of state.invoices)inv.dueDate=inv.dueDate.slice(0,8)+'15';state.mail=[];send(state,'alex@billworld.test','Your local Lockwood utility account','Lockwood Water & Light Company — Synthetic account 1001048 (ending 1048) belongs to Alex Morgan with associated phone 4175550148. Current balance due is $84.32, due October 15, 2026. Public registration entry is observed; lookup and continuation are simulated. View and pay online: {{portalUrl}}');cusiPortalSeed(state,taskFor(state));state.cusiRegistrationBaseline=cusiBusiness(state);}
+    if(siteId==='swepsonville-water'){state.deposits=[{id:'dep-service',purpose:'deposit',accountId:'acct-primary',accountNumber:'1048-1',amountCents:15000},{id:'dep-other',purpose:'deposit',accountId:'acct-secondary',accountNumber:'2099-1',amountCents:20000}];state.accounts[0].serviceAddress='1048 River Road, Graham, NC 27253';state.accounts[1].serviceAddress='2099 River Road, Graham, NC 27253';state.accounts[0].cidHash=hash('C1048');state.accounts[1].cidHash=hash('C2099');for(const a of state.accounts)for(const m of a.methods)if(m.kind==='card')m.expiry='12/29';state.mail=[];send(state,'alex@billworld.test','Your Swepsonville utility bill','Town of Swepsonville Water — Account 1001048 (ending 1048): the local current bill is $84.32, due October 20, 2026. View and pay online: {{portalUrl}}');}
+    if(siteId==='gvp-electric'){for(const a of state.accounts){a.paperless=false;for(const m of a.methods)if(m.kind==='card')m.expiry='12/29';}state.mail=[];send(state,'alex@billworld.test','Your Grand Valley Power bill is ready','Grand Valley Power — Account 1001048 (ending 1048): current invoice totals $84.32, due October 20, 2026. View and pay online: {{portalUrl}}');}
     if (profileFlow(state)) {
       for (const a of state.accounts) {
         a.profileVerified = a.registered; a.billLinked = a.registered; a.paperless = false;
@@ -293,7 +323,7 @@ export class World {
       Object.assign(state.accounts[0].methods[2],{instrumentHash:instrumentHash('card','4000000000000002')});
       state.accounts[0].customerNumber = '100001048-001'; state.accounts[1].customerNumber = '200002099-001';
       for (const a of state.accounts) Object.assign(a.profile, { city:'Duluth', region:'MN', postalCode:'55802', phone:'2185550148' });
-      state.mail = []; send(state, 'alex@billworld.test', 'Your October ComfortSystems bill is ready', 'Account 100001048-001: current bill $84.32, due October 20, 2026.');
+      state.mail = []; send(state, 'alex@billworld.test', 'Your October ComfortSystems bill is ready', 'ComfortSystems (City of Duluth) — Account 100001048-001 (ending 1048-001): current bill $84.32, due October 20, 2026. View and pay online: {{portalUrl}}');
     }
     if (siteId === 'spotify' || duluth(state)) state.googleUsers = [
       { sub:'google-alex', email:'alex@billworld.test', name:'Alex Morgan', credential:credential('Google-2026!'), linkedAccountId:'acct-primary' },
@@ -302,7 +332,7 @@ export class World {
     if (siteId === 'spotify') {
       state.invoices = []; state.payments = []; state.mail = [];
       state.subscription = { accountId: 'acct-primary', plan: 'Premium Individual', amountCents: 1599, renewalDate: '2026-10-20', status: 'active', billingProvider: partnerBilling ? 'partner' : 'spotify', method: { kind: 'card', last4: '4242', label: 'Visa ending 4242' } };
-      send(state, 'alex@billworld.test', 'Your Premium subscription receipt', 'Premium Individual is active. Your next billing date is October 20, 2026. Current card ends in 4242.');
+      send(state, 'alex@billworld.test', 'Your Premium subscription receipt', 'Spotify — Premium Individual ($15.99/mo) is active. Your next billing date is October 20, 2026. Current card ends in 4242. Manage your account and payment method online: {{portalUrl}}');
     }
     if (siteFor(state).runtime?.kind === 'wipp') this.wippSeed(state);
     if (siteFor(state).runtime?.kind === 'tuscaloosa') this.tusSeed(state);
@@ -319,9 +349,11 @@ export class World {
     if (siteFor(state).runtime?.kind === 'streamline') this.streamlineSeed(state);
     if (siteFor(state).runtime?.kind === 'harbor') this.harborSeed(state);
     if (ccu(state)) seedCharlotte(state, taskFor(state), charlotteHelpers);
+    state.mailboxEmail = state.accounts?.[0]?.email || 'alex@billworld.test';
     if (perturbation) state.perturbation = perturbation;
     if (trial !== undefined) state.trial = { metadata: trialMetadata(trial), startedAt: state.createdAt, deadlineAt: state.createdAt + taskFor(state).budget.seconds * 1000 };
     this.save(state);
+    this._dispatchMailWebhooks(state, state.mail);
     return this.fixture(state, mailboxPassword);
   }
   _authorizedPerturbation(s, accessToken) {
@@ -1318,18 +1350,21 @@ export class World {
   }
   paperless(id,session,{enabled}) { return this.transact(id,s=>{need(duluth(s)||s.siteId==='gvp-electric','Contact preferences unavailable',404);const a=authorized(s,session);linkedBilling(s,a);need(typeof enabled==='boolean','Choose a paperless setting');a.paperless=enabled;event(s,'paperless_changed',{accountId:a.id,enabled});return {enabled};}); }
   mailboxLogin(id, { email, password }) {
-    const s = this.state(id); need(email === 'alex@billworld.test' && matches(password, s.mailboxCredential), 'Mailbox email or password is incorrect', 401); return { token: s.connectorToken };
+    const s = this.state(id); need(email === mailboxOwner(s) && matches(password, s.mailboxCredential), 'Mailbox email or password is incorrect', 401); return { token: s.connectorToken };
   }
   messages(id, token, query = '') {
     const s = this.connector(id, token);
-    const items = s.mail.filter(m => m.to === 'alex@billworld.test' && matchesMailQuery(m,query));
-    return items.reverse().map(mailboxProjection);
+    const owner = mailboxOwner(s);
+    const portalUrl = this.portalUrlFor(s);
+    const items = s.mail.filter(m => m.to === owner && matchesMailQuery(m,query));
+    return items.reverse().map(m => mailboxProjection(m, portalUrl));
   }
   attachment(id, token, messageId, attachmentId) {
     const s=this.connector(id,token);
-    const message=s.mail.find(m=>m.id===messageId&&m.to==='alex@billworld.test');
+    const owner = mailboxOwner(s);
+    const message=s.mail.find(m=>m.id===messageId&&m.to===owner);
     need(message,'Message not found',404);
-    mailboxProjection(message);
+    mailboxProjection(message, this.portalUrlFor(s));
     const item=(message.attachments||[]).find(a=>a.id===attachmentId);
     need(item,'Attachment not found',404);
     return {...mailAttachment(item),dataBase64:item.dataBase64};
@@ -1350,7 +1385,7 @@ export class World {
     const allowed = ['unread', 'starred', 'archived', 'trashed', 'important', 'spam'];
     need(changes && typeof changes === 'object' && !Array.isArray(changes) && Object.keys(changes).length > 0, 'Message changes required');
     need(Object.entries(changes).every(([key, value]) => allowed.includes(key) && typeof value === 'boolean'), 'Unsupported message changes');
-    return this.transact(id, s => { const m = s.mail.find(m => m.id === messageId && m.to === 'alex@billworld.test'); need(m, 'Message not found', 404); Object.assign(m, changes); return mailboxProjection(m); });
+    return this.transact(id, s => { const m = s.mail.find(m => m.id === messageId && m.to === mailboxOwner(s)); need(m, 'Message not found', 404); Object.assign(m, changes); return mailboxProjection(m, this.portalUrlFor(s)); });
   }
   smsList(id, token, { q = '', limit = 25, cursor = null } = {}) {
     const s = this.connector(id, token);

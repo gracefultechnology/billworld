@@ -96,7 +96,7 @@ export function installHarbor(World, T) {
       s,
       'alex@billworld.test',
       'Harbor Senior Mutual: Homeowners renewal & Auto installment notices',
-      'Homeowners Policy HO-882410 is ready for renewal (choose $500, $1,000, or $2,500 deductible; Annual Pay-in-Full avoids $5.00/mo installment fees). Auto Policy AU-551902 installment of $184.50 is due October 25, 2026 (Bank ACH carries $0.00 fee; cards carry 2.50% surcharge).'
+      'Harbor Senior Mutual — Homeowners Policy HO-882410 (ending 2410) is ready for renewal (choose $500, $1,000, or $2,500 deductible; Annual Pay-in-Full avoids $5.00/mo installment fees). Auto Policy AU-551902 (ending 1902) installment of $184.50 is due October 25, 2026 (Bank ACH carries $0.00 fee; cards carry 2.50% surcharge). Review policies and pay online: {{portalUrl}}'
     );
   };
 

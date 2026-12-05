@@ -153,6 +153,7 @@ export async function chaseBillPayRoute({ req, res, url, c, world, json, body, c
 
   if (req.method === 'GET') {
     if (path === '/api/chase-billpay/config') return send(world.chaseBillPayConfig(id, session));
+    if (path === '/api/chase-billpay/mfa/status') return send(world.chaseBillPayMfaStatus(id, session));
     if (path === '/api/chase-billpay/overview') return send(world.chaseBillPayOverview(id, session));
     if (path === '/api/chase-billpay/payment-hub') return send(world.chaseBillPayPaymentHub(id, session));
     if (path === '/api/chase-billpay/paybills') return send(world.chaseBillPayIndex(id, session));
@@ -177,7 +178,6 @@ export async function chaseBillPayRoute({ req, res, url, c, world, json, body, c
     }
     case '/api/chase-billpay/mfa/request': return send(world.chaseBillPayMfaRequest(id, session, input));
     case '/api/chase-billpay/mfa/verify': return send(world.chaseBillPayMfaVerify(id, session, input));
-    case '/api/chase-billpay/mfa/mobile-approve': return send(world.chaseBillPayMfaMobileApprove(id, session));
     case '/api/chase-billpay/payments/prepare': return send(world.chaseBillPayPrepare(id, session, input));
     case '/api/chase-billpay/payments/review': return send(world.chaseBillPayReview(id, session, input));
     case '/api/chase-billpay/payments/submit': return send(world.chaseBillPaySubmit(id, session, input));

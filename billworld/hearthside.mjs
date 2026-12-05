@@ -12,6 +12,22 @@ export function installHearthside(World, T) {
   const P = World.prototype;
   const isHs = s => siteFor(s).runtime?.kind === 'hearthside';
 
+  const hsMail = (s, to, subject, text) => {
+    const m = {
+      id: `mail-${s.mail.length + 1}`,
+      threadId: `thread-${s.mail.length + 1}`,
+      from: 'notifications@hearthside.billworld.test',
+      to,
+      subject,
+      text,
+      receivedAt: new Date(s.now).toISOString(),
+      unread: true,
+      attachments: [],
+    };
+    s.mail.push(m);
+    return m;
+  };
+
   const auth = (s, session) => {
     need(isHs(s), 'Hearthside Family portal unavailable', 404);
     const sess = session && s.sessions[session];
@@ -122,6 +138,12 @@ export function installHearthside(World, T) {
     };
     s.hsBaselinePublicPosts = 0;
     s.mail = [];
+    hsMail(
+      s,
+      'alex@billworld.test',
+      'Hearthside Family Circle: New family photos and messages',
+      'Hello Alex Morgan (account ending 1048), Sarah Morgan shared new family updates and sent you a direct message in Hearthside Family Circle. Sign in to view your family circle: {{portalUrl}}'
+    );
   };
 
   P.hsState = function (id, session, { cursor = 0, limit = 3 } = {}) {

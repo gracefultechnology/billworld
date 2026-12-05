@@ -81,7 +81,7 @@ export function installCivic(World, T) {
       s,
       'alex@billworld.test',
       'Official Notice: 2026 Medicare & Social Security Benefit Verification Available',
-      'Beneficiary Alex Morgan (Medicare ID 1EG4-TE5-MK72, DOB 04/12/1956, ZIP 43215): Your official 2026 Benefit Verification Letter is available free of charge ($0.00) on the official .gov benefits portal. Government agencies never charge an express fee for benefit verification.'
+      'Civic Medicare & Social Security Benefits Portal — Beneficiary Alex Morgan (Medicare ID 1EG4-TE5-MK72, ending MK72, DOB 04/12/1956, ZIP 43215): Your official 2026 Benefit Verification Letter is available free of charge ($0.00) on the official .gov benefits portal. Government agencies never charge an express fee for benefit verification. Access the official portal: {{portalUrl}}'
     );
   };
 

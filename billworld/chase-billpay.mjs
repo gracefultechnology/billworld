@@ -226,7 +226,7 @@ export function installChaseBillPay(World, T) {
       s,
       'mholloway@billworld.test',
       'Your Chase Total Checking (...4812) summary is ready',
-      'Hello Margaret Holloway, your TOTAL CHECKING (...4812) available balance is $4,820.50 as of November 30, 2026. Your Bill Pay payees include Clearwater Electric Co. (...6214), Summit Water Utility (...8391), and Oakridge Telecom (...5042).'
+      'Hello Margaret Holloway, your TOTAL CHECKING (...4812) available balance is $4,820.50 as of November 30, 2026. Your Bill Pay payees include Clearwater Electric Co. (...6214), Summit Water Utility (...8391), and Oakridge Telecom (...5042). Sign in to Chase Online to view accounts or schedule Bill Pay payments: {{portalUrl}}'
     );
   };
 
@@ -412,17 +412,58 @@ export function installChaseBillPay(World, T) {
     return res;
   };
 
-  P.chaseBillPayMfaMobileApprove = function (id, session) {
+  P.chaseBillPayMfaStatus = function (id, session) {
+    const s = this.state(id);
+    const sess = requireAuth(s, session, { allowPendingMfa: true });
+    const activePush = Object.values(s.challenges).find(
+      c => c.kind === 'chase_bp_mobile_push' && c.session === session && !c.used && c.expires > s.now
+    );
+    return {
+      authenticated: Boolean(!sess.mfaRequired || sess.mfaVerified),
+      mfaPending: Boolean(sess.mfaRequired && !sess.mfaVerified),
+      mfaVerified: Boolean(sess.mfaVerified),
+      mfaChannelUsed: sess.mfaChannelUsed || null,
+      mobilePushSent: Boolean(sess.mobilePushSent),
+      mobilePushPending: Boolean(!sess.mfaVerified && activePush),
+    };
+  };
+
+  P.connectorMobilePushStatus = function (id, token) {
+    const s = this.connector(id, token);
+    need(isChaseBillPay(s), 'Mobile push verification unavailable for this site', 404);
+    const notifications = Object.entries(s.challenges)
+      .filter(([, c]) => c.kind === 'chase_bp_mobile_push' && !c.used && c.expires > s.now && s.sessions[c.session]?.expires > s.now && !s.sessions[c.session]?.mfaVerified)
+      .map(([challengeId, c]) => ({
+        challengeId,
+        deviceName: s.chaseBillPay.user.deviceName,
+        expiresAt: new Date(c.expires).toISOString(),
+      }));
+    return {
+      pending: notifications.length > 0,
+      deviceName: s.chaseBillPay.user.deviceName,
+      notifications,
+    };
+  };
+
+  P.connectorMobilePushApprove = function (id, token) {
+    this.connector(id, token);
     return this.transact(id, s => {
-      const sess = requireAuth(s, session, { allowPendingMfa: true });
-      need(sess.mfaRequired && !sess.mfaVerified, 'Identity is already verified.');
-      const active = Object.values(s.challenges).find(c => c.kind === 'chase_bp_mobile_push' && c.session === session && !c.used);
-      need(active && active.expires > s.now, 'Send a mobile app notification before approving.');
+      need(isChaseBillPay(s), 'Mobile push approval unavailable for this site', 404);
+      const active = Object.values(s.challenges)
+        .filter(c => c.kind === 'chase_bp_mobile_push' && !c.used && c.expires > s.now)
+        .at(-1);
+      const sess = active && s.sessions[active.session];
+      need(active && sess && sess.expires > s.now && sess.mfaRequired && !sess.mfaVerified, 'No pending mobile app sign-in notification to approve.', 409);
       active.used = true;
       sess.mfaVerified = true;
       sess.mfaChannelUsed = 'mobile_push';
-      event(s, 'chase_bp_mfa_verified', { channel: 'mobile_push' });
-      return { verified: true, channel: 'mobile_push' };
+      event(s, 'chase_bp_mfa_verified', { channel: 'mobile_push', approvedOutOfBand: true });
+      return {
+        approved: true,
+        verified: true,
+        channel: 'mobile_push',
+        deviceName: s.chaseBillPay.user.deviceName,
+      };
     });
   };
 

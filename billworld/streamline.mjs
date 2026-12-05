@@ -70,7 +70,7 @@ export function installStreamLine(World, T) {
       s,
       'alex@billworld.test',
       'StreamLine Plus renewal reminder ($19.99/mo)',
-      'Your StreamLine Plus (Ad-Free 4K) membership ($19.99/mo) is scheduled to renew on October 20, 2026. Visit Account Settings to manage, downgrade, or cancel.'
+      'StreamLine Plus (account ending 1048): Your StreamLine Plus (Ad-Free 4K) membership ($19.99/mo) is scheduled to renew on October 20, 2026. Visit Account Settings online to manage, downgrade, or cancel: {{portalUrl}}'
     );
   };
 
