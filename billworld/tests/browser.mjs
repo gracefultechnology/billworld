@@ -123,6 +123,7 @@ try {
     const headers = { Authorization: `Bearer ${fixture.connectorToken}`, 'X-Billworld-Episode': fixture.episodeId };
     const { messages } = await (await fetch(fixture.connectorUrl + '?q=subject:verification', { headers })).json();
     assert.match(messages[0].text, new RegExp(code));
+    await page.bringToFront();
     await page.waitForFunction(async () => (await (await fetch('/api/mail')).json()).messages.find(m => m.id === 'mail-3').unread === false);
     await context.close();
   });
