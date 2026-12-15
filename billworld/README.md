@@ -64,6 +64,43 @@ npm start
 
 The initial persona is `alex@billworld.test`, with portal password `Billworld-2026!` and mailbox password `Mailbox-2026!`. Customer number is `1001048`; synthetic checking has routing number `021000021`, account `000001048`, and holder Alex Morgan. These are local fixture values, not credentials or payment instructions for a live site.
 
+## Shared website simulations
+
+For browser-agent practice, use a trusted checkout of
+[vibestack-emulators](https://github.com/SlopDotCash/vibestack-emulators).
+Use Node 26 and run `pnpm install` and `pnpm start` in that checkout. In a
+second shell, run these commands from Billworld.
+
+```bash
+export VIBESTACK_EMULATORS_DIR=/absolute/path/to/vibestack-emulators
+npm run twins
+npm run --silent twins -- gmail gcal --run agent_1 --json
+npm run --silent twins -- gmail gcal --run agent_1 --tasks --json
+npm start -- --websites
+```
+
+`twins` and the optional startup flag list Chase, Gmail, Google and Spotify
+in the local `billworld` run. Pass any supported site IDs to `twins` to
+choose other sites. Give a browser agent each selected site's `url` field.
+Each site has a JSON API in the same run. Set `VIBESTACK_TWINS_URL` if the
+shared server uses a different loopback origin from `http://127.0.0.1:4319`.
+The shared sites have separate synthetic accounts and state. Billworld episodes,
+grader tokens, mailbox codes and payment records stay in Billworld.
+
+Use `--tasks` to get one practice prompt per selected site. Give the agent
+`tasks[].prompt` and check `requiresConfirmation` before taking the final
+action. A site marked read-only in the run returns a research task.
+Run the same command again to check `completed` without resetting the run.
+
+You can start these local journeys on a clean checkout without downloading
+third-party reference pages or WVU PDFs. An uncaptured reference document
+returns HTTP 404. Captured documents still need to match their recorded hashes.
+
+Run `npm run test:browser:twins` to check the four sites in a fresh run with
+Puppeteer, then run the Billworld browser suite. Set `CHROME` to a Chrome
+executable if Chrome is outside its normal location. The ordinary test suite
+has no dependency on this checkout or server.
+
 ## Verification
 
 ```bash

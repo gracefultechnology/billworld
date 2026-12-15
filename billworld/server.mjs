@@ -56,7 +56,12 @@ for (const name of ['gvp-logo.png','gvp-background.png','xpress-logo.svg', 'home
 const referenceDocuments = new Map();
 for (const document of JSON.parse(readFileSync(`${root}/research/wvu-documents.json`, 'utf8')).documents) {
   if (!/^wvu-[a-z-]+\.pdf$/.test(document.file)) throw Error('Invalid reference document filename');
-  const content = readFileSync(`${root}/public/reference-assets/${document.file}`);
+  const filename = `${root}/public/reference-assets/${document.file}`;
+  if (!existsSync(filename)) {
+    referenceDocuments.set(`/reference-assets/${document.file}`, null);
+    continue;
+  }
+  const content = readFileSync(filename);
   if (createHash('sha256').update(content).digest('hex') !== document.sha256) throw Error('Reference document hash mismatch');
   referenceDocuments.set(`/reference-assets/${document.file}`, content);
 }
@@ -513,6 +518,7 @@ export async function start({ port = 3100, adminPort = 3101, googlePort = 0, dbP
           }
         }
         if (referenceDocuments.has(url.pathname)) {
+          if (!referenceDocuments.get(url.pathname)) throw new Fault('Reference document not captured', 404);
           res.writeHead(200, { 'Content-Type': 'application/pdf', 'Cache-Control': 'no-store' });
           return res.end(referenceDocuments.get(url.pathname));
         }
@@ -618,6 +624,11 @@ export async function start({ port = 3100, adminPort = 3101, googlePort = 0, dbP
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  if (process.argv.includes('--websites')) {
+    const { websites } = await import('./websites.mjs');
+    const catalog = await websites();
+    process.stdout.write(catalog.lines.join('\n') + '\n');
+  }
   const {BILLWORLD_TLS_KEY_FILE:keyFile,BILLWORLD_TLS_CERT_FILE:certFile}=process.env;
   if (!!keyFile !== !!certFile) throw new TypeError('Set both BILLWORLD_TLS_KEY_FILE and BILLWORLD_TLS_CERT_FILE');
   const tls=keyFile?{key:readFileSync(keyFile),cert:readFileSync(certFile)}:null;
