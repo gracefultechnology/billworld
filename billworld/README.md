@@ -75,6 +75,7 @@ second shell, run these commands from Billworld.
 export VIBESTACK_EMULATORS_DIR=/absolute/path/to/vibestack-emulators
 npm run twins
 npm run --silent twins -- gmail gcal --run agent_1 --json
+npm run --silent twins -- gmail gcal --run agent_1 --tasks --json
 npm start -- --websites
 ```
 
@@ -85,6 +86,11 @@ Each site has a JSON API in the same run. Set `VIBESTACK_TWINS_URL` if the
 shared server uses a different loopback origin from `http://127.0.0.1:4319`.
 The shared sites have separate synthetic accounts and state. Billworld episodes,
 grader tokens, mailbox codes and payment records stay in Billworld.
+
+Use `--tasks` to get one practice prompt per selected site. Give the agent
+`tasks[].prompt` and check `requiresConfirmation` before taking the final
+action. A site marked read-only in the run returns a research task.
+Run the same command again to check `completed` without resetting the run.
 
 You can start these local journeys on a clean checkout without downloading
 third-party reference pages or WVU PDFs. An uncaptured reference document

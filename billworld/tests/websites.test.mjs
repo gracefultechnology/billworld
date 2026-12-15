@@ -19,6 +19,21 @@ test('shared website QA requires an explicit trusted checkout and never falls ba
   }
 });
 
+test('practice prompts require a compatible checkout before browser QA can start', (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'billworld-website-tasks-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  mkdirSync(join(root, 'qa'));
+  writeFileSync(join(root, 'qa/consumer.mjs'), 'export const version = 1;');
+  const result = spawnSync(process.execPath, [fileURLToPath(new URL('../websites.mjs', import.meta.url)), 'gmail', '--tasks', '--browse', '--json'], {
+    encoding: 'utf8',
+    env: { VIBESTACK_EMULATORS_DIR: root },
+  });
+  assert.equal(result.status, 1);
+  const refusal = JSON.parse(result.stdout);
+  assert.equal(refusal.ok, false);
+  assert.match(refusal.error, /Update the vibestack-emulators checkout to use --tasks/);
+});
+
 test('the local website server starts without optional captures but rejects a corrupted reference PDF', async (t) => {
   const source = fileURLToPath(new URL('../', import.meta.url));
   const root = mkdtempSync(join(tmpdir(), 'billworld-websites-'));
